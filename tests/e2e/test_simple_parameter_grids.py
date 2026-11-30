@@ -71,6 +71,16 @@ SPECS = [
         "keys": {"TechId": "TEC_uyx53", "StgId": "STG_8sgc3", "MoId": 1},
         "field": "Value", "value": 0.5,
     },
+    {
+        "group": "RYTC", "param": "ITCR", "file": "RYTC.json",
+        "grid": "osy-gridRYTC", "save": "osy-saveRYTCdata",
+        "keys": {"TechId": "TEC_rlg98", "CommId": "COM_a42ut"}, "value": 0.015,
+    },
+    {
+        "group": "RYTCn", "param": "CAM", "file": "RYTCn.json",
+        "grid": "osy-gridRYTCn", "save": "osy-saveRYTCndata",
+        "keys": {"TechId": "TEC_lh54o", "ConId": "CO_nfp2y"}, "value": -0.5,
+    },
 ]
 
 
