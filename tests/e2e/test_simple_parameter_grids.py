@@ -1,0 +1,124 @@
+"""Focused browser coverage for the simple shared parameter-grid migrations."""
+
+import json
+import shutil
+import threading
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+import pytest
+
+pytest.importorskip("pytest_playwright")
+from playwright.sync_api import expect
+from werkzeug.serving import make_server
+
+from app import app as flask_app
+from Classes.Base import Config
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SOURCE_STORAGE = REPO_ROOT / "WebAPP" / "DataStorage"
+CASE = "CLEWs Demo"
+
+SPECS = [
+    {
+        "group": "RYCn", "param": "UCC", "file": "RYCn.json",
+        "grid": "osy-gridRYCn", "save": "osy-saveRYCndata",
+        "keys": {"ConId": "CO_nfp2y"}, "value": 12.25,
+    },
+    {
+        "group": "RYTs", "param": "YS", "file": "RYTs.json",
+        "grid": "osy-gridRYTs", "save": "osy-saveRYTsdata",
+        "keys": {"TsId": "TS_0"}, "value": 0.375,
+    },
+    {
+        "group": "RYCTs", "param": "SDP", "file": "RYCTs.json",
+        "grid": "osy-gridRYCTs", "save": "osy-saveRYCTsdata",
+        "keys": {"CommId": "COM_nskze", "TsId": "TS_0"}, "value": 0.125,
+    },
+    {
+        "group": "RYSeDt", "param": "DIDT", "file": "RYSeDt.json",
+        "grid": "osy-gridRYSeDt", "save": "osy-saveRYSeDtdata",
+        "keys": {"SeId": "SE_0", "DtId": "DT_0"}, "value": 0.875,
+    },
+    {
+        "group": "RYTTs", "param": "CF", "file": "RYTTs.json",
+        "grid": "osy-gridRYTTs", "save": "osy-saveRYTTsdata",
+        "keys": {"TechId": "TEC_egvvw", "TsId": "TS_0"}, "value": 0.75,
+    },
+]
+
+
+@pytest.fixture(scope="module")
+def storage(tmp_path_factory):
+    root = tmp_path_factory.mktemp("DataStorage")
+    for item in SOURCE_STORAGE.iterdir():
+        if item.is_file():
+            shutil.copy2(item, root / item.name)
+    shutil.copytree(SOURCE_STORAGE / CASE, root / CASE)
+    return root
+
+
+@pytest.fixture(scope="module")
+def parameter_url(storage):
+    patch = pytest.MonkeyPatch()
+    patch.setattr(Config, "DATA_STORAGE", storage)
+    patch.setitem(flask_app.config, "SECRET_KEY", flask_app.config.get("SECRET_KEY") or "test-secret-key")
+    server = make_server("127.0.0.1", 0, flask_app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    thread.join(timeout=10)
+    patch.undo()
+
+
+def serve_storage(route, storage):
+    relative = unquote(urlparse(route.request.url).path).split("/DataStorage/", 1)[1]
+    path = (storage / relative).resolve()
+    if storage.resolve() in path.parents and path.is_file():
+        route.fulfill(path=path)
+    else:
+        route.fulfill(status=404)
+
+
+def saved_value(storage, spec):
+    data = json.loads((storage / CASE / spec["file"]).read_text(encoding="utf-8"))
+    row = next(
+        row for row in data[spec["param"]]["SC_0"]
+        if all(row[key] == value for key, value in spec["keys"].items())
+    )
+    return row["2020"]
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda spec: spec["group"])
+def test_edit_save_and_reload(page, parameter_url, storage, spec):
+    page.route("**/DataStorage/**", lambda route: serve_storage(route, storage))
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.goto(parameter_url)
+    page.evaluate(
+        """async (casename) => {
+            localStorage.setItem('osy-model', 'clews');
+            await fetch('/setSession', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({case: casename})});
+        }""",
+        CASE,
+    )
+    page.goto(f"{parameter_url}/#/{spec['group']}/{spec['param']}")
+
+    selector = f"#{spec['grid']}"
+    expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
+    table = f"Tabulator.findTable('{selector}')[0]"
+    key = "|".join(["SC_0", *spec["keys"].values()])
+    page.evaluate(
+        f"([key, value]) => {table}.getRow(key).getCell('2020').setValue(value)",
+        [key, spec["value"]],
+    )
+
+    with page.expect_response(lambda response: response.url.endswith("/updateData") and response.status == 200):
+        page.click(f"#{spec['save']}")
+    assert saved_value(storage, spec) == spec["value"]
+
+    page.reload()
+    expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
+    assert page.evaluate(f"key => {table}.getRow(key).getData()['2020']", key) == spec["value"]
+
