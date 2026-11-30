@@ -65,6 +65,12 @@ SPECS = [
         "grid": "osy-gridRYTEM", "save": "osy-saveRYTEMdata",
         "keys": {"TechId": "TEC_0", "EmisId": "EMI_0", "MoId": 1}, "value": -0.25,
     },
+    {
+        "group": "RTSM", "param": "TFS", "file": "RTSM.json",
+        "grid": "osy-gridRTSM", "save": "osy-saveRTSMdata",
+        "keys": {"TechId": "TEC_uyx53", "StgId": "STG_8sgc3", "MoId": 1},
+        "field": "Value", "value": 0.5,
+    },
 ]
 
 
@@ -107,7 +113,7 @@ def saved_value(storage, spec):
         row for row in data[spec["param"]]["SC_0"]
         if all(row[key] == value for key, value in spec["keys"].items())
     )
-    return row["2020"]
+    return row[spec.get("field", "2020")]
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda spec: spec["group"])
@@ -129,9 +135,10 @@ def test_edit_save_and_reload(page, parameter_url, storage, spec):
     expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
     table = f"Tabulator.findTable('{selector}')[0]"
     key = "|".join(str(part) for part in ["SC_0", *spec["keys"].values()])
+    field = spec.get("field", "2020")
     page.evaluate(
-        f"([key, value]) => {table}.getRow(key).getCell('2020').setValue(value)",
-        [key, spec["value"]],
+        f"([key, field, value]) => {table}.getRow(key).getCell(field).setValue(value)",
+        [key, field, spec["value"]],
     )
 
     with page.expect_response(lambda response: response.url.endswith("/updateData") and response.status == 200):
@@ -140,5 +147,26 @@ def test_edit_save_and_reload(page, parameter_url, storage, spec):
 
     page.reload()
     expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
-    assert page.evaluate(f"key => {table}.getRow(key).getData()['2020']", key) == spec["value"]
+    assert page.evaluate(f"([key, field]) => {table}.getRow(key).getData()[field]", [key, field]) == spec["value"]
+
+
+def test_rtsm_empty_activity_keeps_the_model_selection_workflow(page, parameter_url, storage):
+    path = storage / CASE / "RTSM.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["TTS"]["SC_0"] = []
+    path.write_text(json.dumps(data, indent=4), encoding="utf-8")
+
+    page.route("**/DataStorage/**", lambda route: serve_storage(route, storage))
+    page.goto(parameter_url)
+    page.evaluate(
+        """async (casename) => {
+            localStorage.setItem('osy-model', 'clews');
+            await fetch('/setSession', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({case: casename})});
+        }""",
+        CASE,
+    )
+    page.goto(f"{parameter_url}/#/RTSM/TTS")
+    expect(page.get_by_text("Selected model has no activity defines.")).to_be_visible()
+    expect(page.get_by_text("Please select model to proceed.")).to_be_visible()
 
