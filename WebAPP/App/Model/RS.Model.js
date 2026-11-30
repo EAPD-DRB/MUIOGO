@@ -130,6 +130,7 @@ export class Model {
             this.casename = casename;
             this.stgs = stgs;
             this.stgIds = stgIds;
+            this.stgNames = Object.fromEntries(stgs.map(stg => [stg.StgId, stg.Stg]));
             this.stgCount = stgs.length
             this.stgUnit = stgUnit;
             this.scenarios = scenarios;

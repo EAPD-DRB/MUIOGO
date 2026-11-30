@@ -180,3 +180,60 @@ def test_rtsm_empty_activity_keeps_the_model_selection_workflow(page, parameter_
     expect(page.get_by_text("Selected model has no activity defines.")).to_be_visible()
     expect(page.get_by_text("Please select model to proceed.")).to_be_visible()
 
+
+DYNAMIC_SPECS = [
+    {
+        "group": "RT", "param": "OL", "file": "RT.json", "grid": "osy-gridRT",
+        "save": "osy-saveRYTdata", "field": "TEC_egvvw", "value": 7,
+    },
+    {
+        # RE's legacy columns deliberately had no active non-negative validator.
+        "group": "RE", "param": "MPEL", "file": "RE.json", "grid": "osy-gridRE",
+        "save": "osy-saveRYTdata", "field": "EMI_0", "value": -12.5,
+    },
+    {
+        "group": "RS", "param": "OLS", "file": "RS.json", "grid": "osy-gridRS",
+        "save": "osy-saveRSdata", "field": "STG_8sgc3", "value": 9,
+    },
+]
+
+
+def saved_dynamic_value(storage, spec):
+    data = json.loads((storage / CASE / spec["file"]).read_text(encoding="utf-8"))
+    return data[spec["param"]]["SC_0"][0][spec["field"]]
+
+
+@pytest.mark.parametrize("spec", DYNAMIC_SPECS, ids=lambda spec: spec["group"])
+def test_dynamic_grid_edit_chart_save_and_reload(page, parameter_url, storage, spec):
+    page.route("**/DataStorage/**", lambda route: serve_storage(route, storage))
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.goto(parameter_url)
+    page.evaluate(
+        """async (casename) => {
+            localStorage.setItem('osy-model', 'clews');
+            await fetch('/setSession', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({case: casename})});
+        }""",
+        CASE,
+    )
+    page.goto(f"{parameter_url}/#/{spec['group']}/{spec['param']}")
+
+    selector = f"#{spec['grid']}"
+    expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
+    expect(page.locator(f"#osy-chart{spec['group']} canvas")).to_be_visible()
+    table = f"Tabulator.findTable('{selector}')[0]"
+    page.evaluate(
+        f"([field, value]) => {table}.getRow('SC_0').getCell(field).setValue(value)",
+        [spec["field"], spec["value"]],
+    )
+
+    with page.expect_response(lambda response: response.url.endswith("/updateData") and response.status == 200):
+        page.click(f"#{spec['save']}")
+    assert saved_dynamic_value(storage, spec) == spec["value"]
+
+    page.reload()
+    expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
+    assert page.evaluate(
+        f"field => {table}.getRow('SC_0').getData()[field]", spec["field"]
+    ) == spec["value"]
+
