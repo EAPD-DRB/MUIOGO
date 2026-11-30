@@ -45,6 +45,26 @@ SPECS = [
         "grid": "osy-gridRYTTs", "save": "osy-saveRYTTsdata",
         "keys": {"TechId": "TEC_egvvw", "TsId": "TS_0"}, "value": 0.75,
     },
+    {
+        "group": "RYTM", "param": "TAIML", "file": "RYTM.json",
+        "grid": "osy-gridRYTM", "save": "osy-saveRYTMdata",
+        "keys": {"TechId": "TEC_egvvw", "MoId": 1}, "value": 4.25,
+    },
+    {
+        "group": "RYTM", "param": "VC", "file": "RYTM.json",
+        "grid": "osy-gridRYTM", "save": "osy-saveRYTMdata",
+        "keys": {"TechId": "TEC_egvvw", "MoId": 1}, "value": -0.125,
+    },
+    {
+        "group": "RYTCM", "param": "OAR", "file": "RYTCM.json",
+        "grid": "osy-gridRYTCM", "save": "osy-saveRYTCMdata",
+        "keys": {"TechId": "TEC_egvvw", "CommId": "COM_mtdxj", "MoId": 1}, "value": 0.625,
+    },
+    {
+        "group": "RYTEM", "param": "EACR", "file": "RYTEM.json",
+        "grid": "osy-gridRYTEM", "save": "osy-saveRYTEMdata",
+        "keys": {"TechId": "TEC_0", "EmisId": "EMI_0", "MoId": 1}, "value": -0.25,
+    },
 ]
 
 
@@ -108,7 +128,7 @@ def test_edit_save_and_reload(page, parameter_url, storage, spec):
     selector = f"#{spec['grid']}"
     expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
     table = f"Tabulator.findTable('{selector}')[0]"
-    key = "|".join(["SC_0", *spec["keys"].values()])
+    key = "|".join(str(part) for part in ["SC_0", *spec["keys"].values()])
     page.evaluate(
         f"([key, value]) => {table}.getRow(key).getCell('2020').setValue(value)",
         [key, spec["value"]],
