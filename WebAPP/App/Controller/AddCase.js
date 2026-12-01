@@ -12,6 +12,7 @@ import { Navbar } from "./Navbar.js";
 import { DEF } from "../../Classes/Definition.Class.js";
 import { Sidebar } from "./Sidebar.js";
 import { NavigationGuard } from "../../Classes/NavigationGuard.Class.js";
+import { FormValidator } from "../../Classes/FormValidator.Class.js";
 
 export default class AddCase {
     static onLoad() {
@@ -496,12 +497,6 @@ export default class AddCase {
         //console.log('model ', model)
         // Remember the last saved configuration to detect unsaved changes
         let savedSnapshot = AddCase.getModelConfigurationSnapshot(model);
-        NavigationGuard.activate({
-            hasChanges: () => AddCase.getModelConfigurationSnapshot(model) !== savedSnapshot,
-            update: () => $("#osy-caseForm").jqxValidator("validate")
-        });
-
-
         $("#casePicker").off('click');
         $("#casePicker").on('click', '.selectCS', function (e) {
             e.preventDefault();
@@ -515,20 +510,7 @@ export default class AddCase {
             });
         });
 
-        function render(message, input) {
-            if (this._message) {
-                this._message.remove();
-            }
-            this._message = $("<span class='jqx-validator-error-label'>" + message + "</span>")
-            this._message.appendTo("#yearsselectmsg");
-            Message.smallBoxWarning("Selection", "Model has to have one year at least!", 3000);
-            return this._message;
-        }
-
-        $("#osy-caseForm").jqxValidator({
-            hintType: 'label',
-            animationDuration: 500,
-            rules: [
+        const validator = FormValidator.attach("#osy-caseForm", [
                 { input: '#osy-casename', message: "Model name is required field!", action: 'keyup', rule: 'required' },
                 {
                     input: '#osy-casename', message: "Entered model name is not allowed!", action: 'keyup', rule: function (input, commit) {
@@ -543,34 +525,11 @@ export default class AddCase {
                         var dr = $("#osy-mo").val();
                         return dr < 1 || isNaN(dr) ? false : true;
                     }
-                },
-                // { input: '#osy-ns', message: "Number of seasons is required field!", action: 'keyup', rule: 'required' },
-                // {
-                //     input: '#osy-ns', message: "Number of seasons should be zero or positive value!", action: 'keyup', rule: function (input, commit) {
-                //         var dr = $("#osy-ns").val();
-                //         return dr < 0 || isNaN(dr) ? false : true;
-                //     }
-                // },
-                // { input: '#osy-dt', message: "Day type is required field!", action: 'keyup', rule: 'required' },
-                // {
-                //     input: '#osy-dt', message: "Day type should be zero or positive value!", action: 'keyup', rule: function (input, commit) {
-                //         var dr = $("#osy-dt").val();
-                //         return dr < 0 || isNaN(dr) ? false : true;
-                //     }
-                // },
-                // { input: '#osy-date', message: "Date is required field!", action: 'change', rule: 'required' },
-                // {
-                //     input: '#osy-years', message: 'Select at least one year', action: 'change', hintRender: render, rule: function () {
-                //         var elements = $('#osy-years').find('input[type=checkbox]');
-                //         var check = false;
-                //         var result = $.grep(elements, function (element, index) {
-                //             if (element.checked == true)
-                //                 check = true;
-                //         });
-                //         return (check);
-                //     }
-                // }
-            ]
+                }
+        ]);
+        NavigationGuard.activate({
+            hasChanges: () => AddCase.getModelConfigurationSnapshot(model) !== savedSnapshot,
+            update: () => validator.validate()
         });
 
         $("#osy-new").on('click', function (event) {
@@ -592,14 +551,14 @@ export default class AddCase {
         $("#osy-save").on('click', function (event) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            $("#osy-caseForm").jqxValidator('validate')
+            validator.validate()
         });
 
         $("#osy-update").off('click');
         $("#osy-update").on('click', function (event) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            $("#osy-caseForm").jqxValidator('validate')
+            validator.validate()
         });
 
         $("#osy-caseForm").off('validationSuccess');
@@ -732,7 +691,7 @@ export default class AddCase {
             $.grep(elements, function (element, index) {
                 element.checked = true;
             });
-            $("#osy-caseForm").jqxValidator('validateInput', '#osy-years');
+            validator.validateInput('#osy-years');
         });
 
         $("#osy-uncheckAll").on("click", function (event) {
@@ -741,7 +700,7 @@ export default class AddCase {
             $.grep(elements, function (element, index) {
                 element.checked = false;
             });
-            $("#osy-caseForm").jqxValidator('validateInput', '#osy-years');
+            validator.validateInput('#osy-years');
         });
 
         $("#osy-x2").on("click", function (event) {
@@ -751,7 +710,7 @@ export default class AddCase {
                 if ((index) % 2 == 0)
                     element.checked = true;
             });
-            $("#osy-caseForm").jqxValidator('validateInput', '#osy-years');
+            validator.validateInput('#osy-years');
         });
 
         $("#osy-x5").on("click", function (event) {
@@ -761,7 +720,7 @@ export default class AddCase {
                 if ((index) % 5 == 0)
                     element.checked = true;
             });
-            $("#osy-caseForm").jqxValidator('validateInput', '#osy-years');
+            validator.validateInput('#osy-years');
         });
 
         $("#showLog").click(function (e) {

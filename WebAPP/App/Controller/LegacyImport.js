@@ -3,6 +3,7 @@ import { Html } from "../../Classes/Html.Class.js";
 import { Base } from "../../Classes/Base.Class.js";
 import { Osemosys } from "../../Classes/Osemosys.Class.js";
 import { Model } from "../Model/LegacyImport.Model.js";
+import { FormValidator } from "../../Classes/FormValidator.Class.js";
 import { DEF } from "../../Classes/Definition.Class.js";
 
 export default class LegacyImport {
@@ -49,10 +50,7 @@ export default class LegacyImport {
             Message.smallBoxInfo("Case selection", casename + " is selected!", 3000);
         });
 
-        $("#osy-caseForm").jqxValidator({
-            hintType: 'label',
-            animationDuration: 500,
-            rules: [
+        const validator = FormValidator.attach("#osy-caseForm", [
                 { input: '#osy-casename', message: "Model name is required field!", action: 'keyup', rule: 'required' },
                 {
                     input: '#osy-casename', message: "Entered model name is not allowed!", action: 'keyup', rule: function (input, commit) {
@@ -62,14 +60,13 @@ export default class LegacyImport {
                     }
                 },
                 { input: '#osy-date', message: "Date is required field!", action: 'change', rule: 'required' }
-            ]
-        });
+        ]);
  
         $("#osy-import").off('click');
         $("#osy-import").on('click', function (event) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            $("#osy-caseForm").jqxValidator('validate')
+            validator.validate()
         });
 
         $("#osy-caseForm").off('validationSuccess');

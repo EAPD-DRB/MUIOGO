@@ -1304,6 +1304,8 @@ jqx-menu-vertical-material .jqx-menu-item-top-selected-material, .jqx-grid-selec
 .osy-settings-unit-option[hidden], .osy-settings-unit-group[hidden] { display: none; }
 .osy-settings-unit-option:hover { background: #f0f5f8; }
 .osy-settings-unit-option input { margin: 0; }
+.osy-validator-invalid { border-color: #b94a48 !important; }
+.osy-validator-error-label { display: block; margin-top: 4px; color: #b94a48; font-size: 12px; font-weight: 600; }
 .result-grid-detail-dialog.in { display: flex !important; align-items: center; padding: 20px !important; }
 .result-grid-detail-dialog .modal-dialog { width: min(1100px, calc(100% - 40px)); max-height: calc(100vh - 40px); margin: 0 auto; }
 .result-grid-detail-dialog .modal-content { display: flex; flex-direction: column; max-height: calc(100vh - 40px); }
