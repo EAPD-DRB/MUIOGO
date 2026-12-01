@@ -1,5 +1,6 @@
 import { CURRENCY, UNITDEFINITION } from './Const.Class.js';
 import { Message } from "./Message.Class.js";
+import { SortableList } from "./SortableList.Class.js";
 
 export const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g,
     ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -669,7 +670,7 @@ export class Html {
             }        
         });
         $("#osy-scOrder").html(sortableList);
-        $("#osy-scOrder").jqxSortable();
+        SortableList.connect(["#osy-scOrder"]);
     }
 
     static renderUnitRules(rules, unitsDef) {

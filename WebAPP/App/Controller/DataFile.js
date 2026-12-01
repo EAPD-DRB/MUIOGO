@@ -6,6 +6,7 @@ import { Model } from "../Model/DataFile.Model.js";
 import { MessageSelect } from "./MessageSelect.js";
 import { DefaultObj } from "../../Classes/DefaultObj.Class.js";
 import { Sidebar } from "./Sidebar.js";
+import { SortableList } from "../../Classes/SortableList.Class.js";
 
 export default class DataFile {
     static onLoad() {
@@ -322,7 +323,7 @@ export default class DataFile {
             let oldcaserunname = model.cs;
             var desc = $("#osy-desc").val();
 
-            let order = $("#osy-scOrder").jqxSortable("toArray")
+            let order = SortableList.ids("#osy-scOrder")
             var scAcitive = new Array();
 
             $.each($('input[type="checkbox"]:checked'), function (key, value) {
