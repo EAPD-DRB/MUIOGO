@@ -1296,6 +1296,14 @@ jqx-menu-vertical-material .jqx-menu-item-top-selected-material, .jqx-grid-selec
 /* Mirror the selected range onto its column headers. */
 #pivotGrid .tabulator-header .tabulator-col.result-grid-range-header { background: #628da8; color: #fff; }
 .tabulator-menu .fa { width: 16px; margin-right: 6px; text-align: center; }
+.osy-settings-unit-filter { margin-bottom: 6px; }
+.osy-settings-unit-list { max-height: 535px; overflow-y: auto; border: 1px solid #b9b9b9; background: #fff; }
+.osy-settings-unit-group { margin: 0; padding: 0 0 4px; border: 0; }
+.osy-settings-unit-group legend { width: 100%; margin: 0; padding: 7px 10px 4px; border: 0; background: #f4f4f4; color: #555; font-size: 12px; font-weight: 700; }
+.osy-settings-unit-option { display: flex; align-items: center; gap: 7px; margin: 0; padding: 5px 10px; font-weight: 400; cursor: pointer; }
+.osy-settings-unit-option[hidden], .osy-settings-unit-group[hidden] { display: none; }
+.osy-settings-unit-option:hover { background: #f0f5f8; }
+.osy-settings-unit-option input { margin: 0; }
 .result-grid-detail-dialog.in { display: flex !important; align-items: center; padding: 20px !important; }
 .result-grid-detail-dialog .modal-dialog { width: min(1100px, calc(100% - 40px)); max-height: calc(100vh - 40px); margin: 0 auto; }
 .result-grid-detail-dialog .modal-content { display: flex; flex-direction: column; max-height: calc(100vh - 40px); }

@@ -1,5 +1,4 @@
 import { Model } from "../Model/Settings.Model.js";
-import { JqxSources } from "../../Classes/JqxSources.Class.js";
 import { Message } from "../../Classes/Message.Class.js";
 import { Base } from "../../Classes/Base.Class.js";
 export default class Settings {
@@ -10,44 +9,54 @@ export default class Settings {
     }
 
     static initPage(model) {
-
-        let srcUnits = JqxSources.srcUnit(JSON.stringify(model.units));
-        var daUnits = new $.jqx.dataAdapter(srcUnits);
-        $("#dllSettingUnits").jqxDropDownList(
-            { source: daUnits,  
-                placeHolder: "Select model units", 
-                displayMember: 'name', 
-                valueMember: 'id', 
-                groupMember: 'group', 
-                checkboxes: true, 
-                filterable: true, theme:"material",width: '100%',height: 30, itemHeight: 25,filterHeight:30,dropDownHeight: 535,
-                ready: function () {
-                    let UnitsSettings = JSON.parse(localStorage.getItem("osy-units"));
-                    if(UnitsSettings){
-                        UnitsSettings.forEach(function (item) {
-                            $("#dllSettingUnits").jqxDropDownList('checkItem', item.id);
-                        });
-                    }
-                }
-            });
-
-        $("#ddlPivotDecimalPoints").jqxDropDownList(
-            { source: ['n0', 'n1', 'n2', 'n3', 'n4'], 
-                placeHolder: "Select pivot default decimal points", 
-                theme:"material",  
-                width: '100%', 
-                height: 30,
-                itemHeight: 25,
-                autoDropDownHeight: true,
-                ready: function () {
-                    let decimalpoint = localStorage.getItem("osy-decimalpoints");
-                    if(decimalpoint){
-                        $("#ddlPivotDecimalPoints").jqxDropDownList('selectItem', decimalpoint);
-                    }
-                }
-            });
+        this.renderUnits(model.units, model.lstgUnits || []);
+        $("#ddlPivotDecimalPoints").val(model.lstgDecimalPoints || "");
 
         this.initEvents(model);
+    }
+
+    static renderUnits(units, selectedUnits) {
+        const selectedIds = new Set(selectedUnits.map(unit => unit.id));
+        const groups = new Map();
+        units.forEach(unit => {
+            if (!groups.has(unit.group)) groups.set(unit.group, []);
+            groups.get(unit.group).push(unit);
+        });
+
+        const list = document.getElementById("dllSettingUnits");
+        list.replaceChildren();
+        groups.forEach((groupUnits, groupName) => {
+            const section = document.createElement("fieldset");
+            section.className = "osy-settings-unit-group";
+            const legend = document.createElement("legend");
+            legend.textContent = groupName;
+            section.appendChild(legend);
+            groupUnits.forEach(unit => {
+                const label = document.createElement("label");
+                label.className = "osy-settings-unit-option";
+                label.dataset.search = `${unit.id} ${unit.name} ${unit.group}`.toLowerCase();
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.className = "osy-setting-unit";
+                checkbox.value = unit.id;
+                checkbox.checked = selectedIds.has(unit.id);
+                const name = document.createElement("span");
+                name.innerHTML = unit.name;
+                label.append(checkbox, name);
+                section.appendChild(label);
+            });
+            list.appendChild(section);
+        });
+
+        $("#dllSettingUnitsFilter").off("input").on("input", function () {
+            const query = this.value.trim().toLowerCase();
+            $(".osy-settings-unit-option").each(function () {
+                this.hidden = query !== "" && !this.dataset.search.includes(query);
+            });
+            $(".osy-settings-unit-group").each(function () {
+                this.hidden = !$(this).find(".osy-settings-unit-option:not([hidden])").length;
+            });
+        });
     }
 
     static initEvents(model){
@@ -61,11 +70,12 @@ export default class Settings {
         $("#osy-saveSettings").off('click');
         $("#osy-saveSettings").on('click', function () {
 
-            var units = $("#dllSettingUnits").jqxDropDownList('getCheckedItems'); 
-            let UnitsSettings = [];
-            $.each(units, function (id, obj) {
-                UnitsSettings.push(JSON.parse(JSON.stringify(obj.originalItem, ['id', 'name', 'group'])));
-            });
+            const checkedIds = new Set($("#dllSettingUnits .osy-setting-unit:checked").map(function () {
+                return this.value;
+            }).get());
+            const UnitsSettings = model.units
+                .filter(unit => checkedIds.has(unit.id))
+                .map(unit => ({id: unit.id, name: unit.name, group: unit.group}));
             if (UnitsSettings.length > 0) {
                 localStorage.setItem("osy-units", JSON.stringify(UnitsSettings));
             }
@@ -73,9 +83,9 @@ export default class Settings {
                 localStorage.removeItem("osy-units");
             }
 
-            var pivotDecimalPoints = $("#ddlPivotDecimalPoints").jqxDropDownList('getSelectedItem'); 
+            const pivotDecimalPoints = $("#ddlPivotDecimalPoints").val();
             if(pivotDecimalPoints){
-                localStorage.setItem("osy-decimalpoints", pivotDecimalPoints.value);
+                localStorage.setItem("osy-decimalpoints", pivotDecimalPoints);
             }   
             else{
                 localStorage.removeItem("osy-decimalpoints");
@@ -137,8 +147,9 @@ export default class Settings {
         $("#osy-resetSettings").off('click');
         $("#osy-resetSettings").on('click', function () {
             localStorage.clear();
-            $("#dllSettingUnits").jqxDropDownList('uncheckAll');
-            $("#ddlPivotDecimalPoints").jqxDropDownList('clearSelection');  
+            $("#dllSettingUnits .osy-setting-unit").prop("checked", false);
+            $("#dllSettingUnitsFilter").val("").trigger("input");
+            $("#ddlPivotDecimalPoints").val("");
             Message.smallBoxInfo("Info!", "You have reset MUIO settings!", 5000);
             $(".demo").toggleClass("activate");
 
