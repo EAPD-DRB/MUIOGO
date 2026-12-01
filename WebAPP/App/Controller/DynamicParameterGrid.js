@@ -57,6 +57,7 @@ export class DynamicParameterGrid {
         const columns = [
             { title: 'Scenario', field: 'Sc', frozen: true, minWidth: 100 },
             { title: 'Parameter', field: 'Param', frozen: true, minWidth: 130 },
+            ...(config.showUnit ? [{ title: 'Unit', field: 'UnitId', frozen: true, minWidth: 75 }] : []),
             ...entities.map(entity => ({
                 titleHtml: this.heading(entity[config.name], units[model.param][entity[config.id]]),
                 field: entity[config.id], minWidth: 150,
@@ -108,7 +109,7 @@ export class DynamicParameterGrid {
             tooltip: { trigger: 'axis' },
             legend: {},
             grid: { left: 45, right: 20, top: 35, bottom: 60, containLabel: true },
-            xAxis: { type: 'category', data: entities.map(item => item[config.name]), axisLabel: { rotate: 25 } },
+            xAxis: { type: 'category', data: entities.map(item => config.scalar ? model.PARAMNAMES[model.param] : item[config.name]), axisLabel: { rotate: config.scalar ? 0 : 25 } },
             yAxis: { type: 'value', min: config.allowNegative(model.param) ? null : 0 },
             series: scenarios.map(sc => {
                 const row = rows.find(item => item.ScId === sc.ScenarioId) || {};

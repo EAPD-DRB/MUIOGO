@@ -183,6 +183,10 @@ def test_rtsm_empty_activity_keeps_the_model_selection_workflow(page, parameter_
 
 DYNAMIC_SPECS = [
     {
+        "group": "R", "param": "DR", "file": "R.json", "grid": "osy-gridR",
+        "save": "osy-saveRYTdata", "field": "value", "value": 0.075,
+    },
+    {
         "group": "RT", "param": "OL", "file": "RT.json", "grid": "osy-gridRT",
         "save": "osy-saveRYTdata", "field": "TEC_egvvw", "value": 7,
     },

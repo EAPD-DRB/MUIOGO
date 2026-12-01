@@ -109,6 +109,10 @@ export class Model {
             this.casename = casename;
             this.scenarios = scenarios;
             this.scenariosCount = scenarios.length;
+            this.valueFields = [{ field: 'value', name: '' }];
+            this.valueIds = ['value'];
+            this.valueNames = { value: 'Value' };
+            this.valueUnits = Object.fromEntries(Object.entries(RTgrid).map(([id, rows]) => [id, { value: rows[0] ? rows[0].UnitId : '' }]));
             this.columns = columns;
             this.series = series;
             this.gridData = RTgrid;
