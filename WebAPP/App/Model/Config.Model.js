@@ -87,11 +87,11 @@ export class Model {
 
         ///////////////////////////////////////// VARIABLES
         let gridVarData = []
-        $.each(RESULTGROUPNAMES, function (group, name) {   
-            $.each(VARIABLES[group], function (id, obj) {
+        $.each(VARIABLES, function (group, array) {
+            $.each(array, function (id, obj) {
                 let tmp = {};
                 tmp['groupId'] = group;
-                tmp['groupName'] = name;
+                tmp['groupName'] = RESULTGROUPNAMES[group] || group;
                 tmp['id'] = obj.id;
                 tmp['value'] = obj.value;
                 tmp['name'] = obj.name;
@@ -134,7 +134,7 @@ export class Model {
             $.each(array, function (id, obj) {
                 let tmp = {};
                 tmp['groupId'] = group;
-                tmp['groupName'] = RESULTGROUPNAMES[group];;
+                tmp['groupName'] = RESULTGROUPNAMES[group] || group;
                 tmp['id'] = obj.id;
                 tmp['value'] = obj.value;
                 tmp['name'] = obj.name;
@@ -161,7 +161,7 @@ export class Model {
             $.each(array, function (id, obj) {
                 let tmp = {};
                 tmp['groupId'] = group;
-                tmp['groupName'] = RESULTGROUPNAMES[group];;
+                tmp['groupName'] = RESULTGROUPNAMES[group] || group;
                 tmp['id'] = obj.id;
                 tmp['value'] = obj.value;
                 tmp['name'] = obj.name;
