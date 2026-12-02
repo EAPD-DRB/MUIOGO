@@ -32,6 +32,7 @@ export class SharedParameterGrid {
         }).then(data => {
             if (!data) return;
             const [casename, genData, PARAMETERS, parameterData] = data;
+            if (!this.ensureRows(owner, config, casename, parameterData, param)) return;
             const model = new config.Model(casename, genData, parameterData, group, PARAMETERS, param);
             this.initPage(owner, config, model);
             this.initEvents(owner, config, model);
@@ -44,10 +45,20 @@ export class SharedParameterGrid {
             casename, Osemosys.getData(casename, 'genData.json'), Osemosys.getParamFile(), Osemosys.getData(casename, config.file)
         ])).then(data => {
             const [name, genData, PARAMETERS, parameterData] = data;
-            const model = new config.Model(name, genData, parameterData, config.group, PARAMETERS, PARAMETERS[config.group][0].id);
+            const param = PARAMETERS[config.group][0].id;
+            if (!this.ensureRows(owner, config, name, parameterData, param)) return;
+            const model = new config.Model(name, genData, parameterData, config.group, PARAMETERS, param);
             this.initPage(owner, config, model);
             this.initEvents(owner, config, model);
         }).catch(error => { Message.loaderEnd(); Message.warning(error); });
+    }
+
+    static ensureRows(owner, config, casename, parameterData, param) {
+        if (!config.requireRows || (parameterData[param] && parameterData[param].SC_0 && parameterData[param].SC_0.length)) return true;
+        Message.loaderEnd();
+        MessageSelect.activity(name => this.refresh(owner, config, name), casename);
+        Message.warning('There is no activity defined!');
+        return false;
     }
 
     static initPage(owner, config, model) {
@@ -123,6 +134,7 @@ export class SharedParameterGrid {
             }).catch(error => Message.bigBoxDanger('Error message', error, null));
         });
         $('#osy-ryt').off('change').on('change', function () {
+            if (!SharedParameterGrid.ensureRows(owner, config, model.casename, model.parameterData || {}, this.value)) return;
             Html.title(model.casename, model.PARAMNAMES[this.value], GROUPNAMES[model.group]);
             model.param = this.value; owner.grid.setRows(model.gridData[model.param]);
             SharedParameterGrid.applyFilter(owner, model);

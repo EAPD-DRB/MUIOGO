@@ -31,6 +31,11 @@ SPECS = [
         "keys": {"TechId": "TEC_0", "EmisId": "EMI_0"}, "value": 0.625,
     },
     {
+        "group": "RYTSM", "param": "TFS", "file": "RYTSM.json",
+        "grid": "osy-gridRYTSM", "save": "osy-saveRYTSMdata",
+        "keys": {"TechId": "TEC_uyx53", "StgId": "STG_8sgc3", "MoId": 1}, "value": 0.875,
+    },
+    {
         "group": "RYCn", "param": "UCC", "file": "RYCn.json",
         "grid": "osy-gridRYCn", "save": "osy-saveRYCndata",
         "keys": {"ConId": "CO_nfp2y"}, "value": 12.25,
@@ -113,6 +118,7 @@ def storage(tmp_path_factory):
         "default": 0, "enable": True, "menu": 1, "setrelation": ["r", "y", "t", "e"],
         "unitRule": {"cat": [""]},
     }]
+    parameters["RYTSM"] = parameters["RTSM"]
     parameters_path.write_text(json.dumps(parameters, indent=4), encoding="utf-8")
     gen_data = json.loads((root / CASE / "genData.json").read_text(encoding="utf-8"))
     scenarios = gen_data["osy-scenarios"]
@@ -142,6 +148,22 @@ def storage(tmp_path_factory):
         }
     }
     (root / CASE / "RYTE.json").write_text(json.dumps(ryte_data, indent=4), encoding="utf-8")
+    mode_ids = range(1, int(gen_data["osy-mo"]) + 1)
+    rytsm_data = {
+        param: {
+            scenario["ScenarioId"]: [
+                {
+                    "TechId": storage[param], "StgId": storage["StgId"], "MoId": mode_id,
+                    **{str(year): 1 if scenario_index == 0 else None for year in years},
+                }
+                for storage in gen_data["osy-stg"] if storage[param]
+                for mode_id in mode_ids
+            ]
+            for scenario_index, scenario in enumerate(scenarios)
+        }
+        for param in ("TFS", "TTS")
+    }
+    (root / CASE / "RYTSM.json").write_text(json.dumps(rytsm_data, indent=4), encoding="utf-8")
     return root
 
 
@@ -323,6 +345,27 @@ def test_ryte_scenario_filter_and_remove_target_the_selected_pair(page, paramete
     assert page.evaluate(
         """key => Tabulator.findTable('#osy-gridRYTE')[0].getRow(key).getData()['2020']""", row_key
     ) is None
+
+
+def test_rytsm_empty_activity_keeps_the_model_selection_workflow(page, parameter_url, storage):
+    path = storage / CASE / "RYTSM.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["TFS"]["SC_0"] = []
+    path.write_text(json.dumps(data, indent=4), encoding="utf-8")
+
+    page.route("**/DataStorage/**", lambda route: serve_storage(route, storage))
+    page.goto(parameter_url)
+    page.evaluate(
+        """async (casename) => {
+            localStorage.setItem('osy-model', 'clews');
+            await fetch('/setSession', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({case: casename})});
+        }""",
+        CASE,
+    )
+    page.goto(f"{parameter_url}/#/RYTSM/TFS")
+    expect(page.get_by_text("There is no activity defined!")).to_be_visible()
+    expect(page.get_by_text("Please select model to proceed.")).to_be_visible()
 
 
 def test_rtsm_empty_activity_keeps_the_model_selection_workflow(page, parameter_url, storage):
