@@ -211,7 +211,6 @@ export default class DataFile {
             $('#osy-order').modal('toggle');
 
             //nema potrebe da spasavmo scenario order jer se on ada nalazi u resData
-            // let order = $("#osy-scOrder").jqxSortable("toArray")
             // var scAcitive = new Array();
             // $.each($('input[type="checkbox"]:checked'), function (key, value) {
             //     scAcitive.push($(value).attr("id"));

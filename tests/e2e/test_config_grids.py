@@ -1,4 +1,4 @@
-"""Behavioral coverage for migrating Config away from jQWidgets."""
+"""Behavioral coverage for the Config grids."""
 
 import copy
 import json
@@ -95,11 +95,7 @@ def test_all_config_tabs_render_their_catalogues(page, config_url):
         page.click(f"#{tab}")
         expect(page.locator(f"#{grid}")).to_be_visible()
         count = page.evaluate(
-            """selector => {
-                const tables = window.Tabulator && Tabulator.findTable(selector);
-                if (tables && tables.length) return tables[0].getData().length;
-                return $(selector).jqxGrid('getrows').length;
-            }""",
+            """selector => Tabulator.findTable(selector)[0].getData().length""",
             f"#{grid}",
         )
         assert count > 0
@@ -117,14 +113,10 @@ def test_default_edit_saves_without_changing_other_catalogue_data(page, config_u
     page.evaluate(
         """([group, id, value]) => {
             const selector = '#osy-gridParam';
-            const tables = window.Tabulator && Tabulator.findTable(selector);
-            if (tables && tables.length) {
-                tables[0].getRow(group + '|' + id).getCell('default').setValue(value);
-                return;
-            }
-            const rows = $(selector).jqxGrid('getrows');
-            const index = rows.findIndex(row => row.groupId === group && row.id === id);
-            $(selector).jqxGrid('setcellvalue', index, 'default', value);
+            Tabulator.findTable(selector)[0]
+                .getRow(group + '|' + id)
+                .getCell('default')
+                .setValue(value);
         }""",
         [target_group, target["id"], new_value],
     )

@@ -68,7 +68,7 @@ export default class RYT {
         }
     }
 
-    // As with the jqxGrid filters: show rows with at least one value, plus every row of an opened scenario.
+    // Show rows with at least one value, plus every row of an opened scenario.
     static applyScenarioFilter(model, sc = null) {
         RYT.grid.setRowFilter(row => (sc !== null && row.Sc === sc) ||
             model.years.some(year => row[year] !== null && row[year] !== undefined));

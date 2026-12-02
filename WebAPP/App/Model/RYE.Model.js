@@ -22,7 +22,7 @@ export class Model {
             let nullable = row => row.ScId !== 'SC_0';
 
             // Columns share the width so the grid fills the page, scrolling only once the years hit their minimum.
-            // Values are not range checked here, as on the jqxGrid: an emission value may be negative.
+            // Emission values are not range checked here because they may be negative.
             let columns = [
                 { title: 'Scenario', field: 'Sc', frozen: true, sortable: true, widthGrow: 1.2, minWidth: 70, tooltipField: 'ScDesc' },
                 { title: 'Emission', field: 'Emis', frozen: true, sortable: true, menu: true, widthGrow: 1.6, minWidth: 90, tooltipField: 'EmiDesc' },

@@ -988,7 +988,7 @@ class Osemosys():
             raise ValueError('Supply exactly the IDs required by this parameter.')
         for key, val in selected.items():
             if key == 'MoId':
-                # jqx declares this grid field as a string; source modes are integers.
+                # The UI grid field is a string, while source modes are integers.
                 if isinstance(val, str) and val.isascii() and val.isdecimal():
                     val = int(val)
                 if type(val) is not int or val not in self.getMods():
