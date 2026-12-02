@@ -7,7 +7,22 @@ import { GROUPNAMES } from "../../Classes/Const.Class.js";
 import { DEF } from "../../Classes/Definition.Class.js";
 import { MessageSelect } from "./MessageSelect.js";
 
+const ECHARTS_URL = 'References/echarts/echarts-6.1.0.min.js';
+
 export class SharedParameterGrid {
+    static loadEcharts() {
+        if (window.echarts) return Promise.resolve(window.echarts);
+        if (this.echartsPromise) return this.echartsPromise;
+        this.echartsPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = ECHARTS_URL;
+            script.addEventListener('load', () => resolve(window.echarts), { once: true });
+            script.addEventListener('error', () => { this.echartsPromise = null; reject(new Error('The chart library could not be loaded.')); }, { once: true });
+            document.head.appendChild(script);
+        });
+        return this.echartsPromise;
+    }
+
     static onLoad(owner, config, group, param) {
         Message.loaderStart('Loading data...');
         Base.getSession().then(response => {
@@ -44,6 +59,7 @@ export class SharedParameterGrid {
             rows: model.gridData[model.param], columns: model.columns,
             key: row => [row.ScId, ...config.keys.map(key => row[key])].join('|'),
             layout: 'fitColumns', decimals: model.d, rowClass: model.rowClass,
+            onChange: () => this.renderChart(owner, config, model),
             onInvalid: message => Message.smallBoxWarning('Validation', message, 3000)
         });
         if (model.scenariosCount > 1) {
@@ -51,6 +67,33 @@ export class SharedParameterGrid {
             Html.ddlScenarios(model.scenarios, model.scenarios[1].ScenarioId);
             this.applyFilter(owner, model);
         }
+        if (config.chart) this.loadEcharts().then(() => this.renderChart(owner, config, model)).catch(error => Message.warning(error));
+    }
+
+    static renderChart(owner, config, model) {
+        if (!config.chart || !window.echarts) return;
+        const element = document.querySelector(config.chart);
+        if (!element) return;
+        if (owner.chart && owner.chart.getDom() !== element) { owner.chart.dispose(); owner.chart = null; }
+        if (!owner.chart) owner.chart = window.echarts.init(element, null, { renderer: 'canvas' });
+        const rows = model.gridData[model.param];
+        const type = owner.chartType || 'bar';
+        owner.chart.setOption({
+            animation: true,
+            tooltip: { trigger: 'axis' },
+            legend: {},
+            grid: { left: 45, right: 20, top: 35, bottom: 50, containLabel: true },
+            xAxis: { type: 'category', data: model.years },
+            yAxis: { type: 'value', min: 0 },
+            series: model.scenarios.map(scenario => {
+                const row = rows.find(item => item.ScId === scenario.ScenarioId) || {};
+                return {
+                    name: scenario.Scenario, type, stack: owner.stacked ? 'total' : undefined,
+                    label: { show: owner.labels === true, position: type === 'line' ? 'top' : 'inside' },
+                    data: model.years.map(year => row[year] == null ? 0 : row[year])
+                };
+            })
+        }, true);
     }
 
     static applyFilter(owner, model, sc = null) {
@@ -83,6 +126,7 @@ export class SharedParameterGrid {
             Html.title(model.casename, model.PARAMNAMES[this.value], GROUPNAMES[model.group]);
             model.param = this.value; owner.grid.setRows(model.gridData[model.param]);
             SharedParameterGrid.applyFilter(owner, model);
+            SharedParameterGrid.renderChart(owner, config, model);
             $('#definition').html(`${DEF[model.group][model.param].definition}`);
         });
         $('#osy-scenarios').off('click').on('click', event => { event.preventDefault(); event.stopImmediatePropagation(); });
@@ -91,7 +135,20 @@ export class SharedParameterGrid {
         $('#osy-removeScData').off('click').on('click', event => {
             event.preventDefault(); const sc = $('#osy-scenarios').val();
             model.gridData[model.param].forEach(row => { if (row.Sc === sc) model.years.forEach(year => { row[year] = null; }); });
-            owner.grid.setRows(model.gridData[model.param]); Html.lblScenario(model.scenariosCount); SharedParameterGrid.applyFilter(owner, model);
+            owner.grid.setRows(model.gridData[model.param]); Html.lblScenario(model.scenariosCount); SharedParameterGrid.applyFilter(owner, model); SharedParameterGrid.renderChart(owner, config, model);
+        });
+        $('.switchChart').off('click').on('click', event => {
+            event.preventDefault();
+            const requested = $(event.currentTarget).attr('data-chartType');
+            owner.chartType = requested === 'line' ? 'line' : 'bar';
+            owner.stacked = requested === 'stackedcolumn';
+            SharedParameterGrid.renderChart(owner, config, model);
+        });
+        $('.toggleLabels').off('click').on('click', event => { event.preventDefault(); owner.labels = !owner.labels; SharedParameterGrid.renderChart(owner, config, model); });
+        $('#exportPng').off('click').on('click', () => {
+            if (!owner.chart) return;
+            const link = document.createElement('a'); link.download = config.group + '.png';
+            link.href = owner.chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' }); link.click();
         });
         let compact = true;
         $('#resizeColumns').off('click').on('click', () => { owner.grid.fitColumns(compact ? config.labels : undefined); compact = !compact; });

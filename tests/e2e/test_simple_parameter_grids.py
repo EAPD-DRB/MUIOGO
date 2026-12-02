@@ -21,6 +21,11 @@ CASE = "CLEWs Demo"
 
 SPECS = [
     {
+        "group": "RY", "param": "RY_TEST", "file": "RY.json",
+        "grid": "osy-gridRY", "save": "osy-saveRYTdata",
+        "keys": {}, "value": 3.125,
+    },
+    {
         "group": "RYCn", "param": "UCC", "file": "RYCn.json",
         "grid": "osy-gridRYCn", "save": "osy-saveRYCndata",
         "keys": {"ConId": "CO_nfp2y"}, "value": 12.25,
@@ -91,6 +96,23 @@ def storage(tmp_path_factory):
         if item.is_file():
             shutil.copy2(item, root / item.name)
     shutil.copytree(SOURCE_STORAGE / CASE, root / CASE)
+    parameters_path = root / "Parameters.json"
+    parameters = json.loads(parameters_path.read_text(encoding="utf-8"))
+    parameters["RY"] = [{
+        "id": "RY_TEST", "value": "Region Year Compatibility", "name": "RegionYearCompatibility",
+        "default": 0, "enable": True, "menu": 1, "setrelation": ["r", "y"],
+        "unitRule": {"cat": [""]},
+    }]
+    parameters_path.write_text(json.dumps(parameters, indent=4), encoding="utf-8")
+    scenarios = json.loads((root / CASE / "genData.json").read_text(encoding="utf-8"))["osy-scenarios"]
+    years = json.loads((root / CASE / "genData.json").read_text(encoding="utf-8"))["osy-years"]
+    ry_data = {
+        "RY_TEST": {
+            scenario["ScenarioId"]: [{str(year): 1 if index == 0 else None for year in years}]
+            for index, scenario in enumerate(scenarios)
+        }
+    }
+    (root / CASE / "RY.json").write_text(json.dumps(ry_data, indent=4), encoding="utf-8")
     return root
 
 
@@ -158,6 +180,41 @@ def test_edit_save_and_reload(page, parameter_url, storage, spec):
     page.reload()
     expect(page.locator(f"{selector}.tabulator .tabulator-row").first).to_be_visible()
     assert page.evaluate(f"([key, field]) => {table}.getRow(key).getData()[field]", [key, field]) == spec["value"]
+
+    if spec["group"] == "RY":
+        expect(page.locator("#osy-chartRY canvas")).to_be_visible()
+        chart = page.evaluate(
+            """() => echarts.getInstanceByDom(document.querySelector('#osy-chartRY')).getOption()"""
+        )
+        assert chart["xAxis"][0]["data"][0] == "2020"
+        base_series = next(series for series in chart["series"] if series["name"] == "SC_0")
+        assert base_series["data"][0] == spec["value"]
+
+
+def test_ry_empty_scenario_override_remains_null(page, parameter_url, storage):
+    gen_data = json.loads((storage / CASE / "genData.json").read_text(encoding="utf-8"))
+    scenario_id = gen_data["osy-scenarios"][1]["ScenarioId"]
+    page.route("**/DataStorage/**", lambda route: serve_storage(route, storage))
+    page.goto(parameter_url)
+    page.evaluate(
+        """async (casename) => {
+            localStorage.setItem('osy-model', 'clews');
+            await fetch('/setSession', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({case: casename})});
+        }""",
+        CASE,
+    )
+    page.goto(f"{parameter_url}/#/RY/RY_TEST")
+    expect(page.locator("#osy-gridRY.tabulator .tabulator-row").first).to_be_visible()
+    page.evaluate(
+        """scenario => Tabulator.findTable('#osy-gridRY')[0].getRow(scenario).getCell('2020').setValue(null)""",
+        scenario_id,
+    )
+    with page.expect_response(lambda response: response.url.endswith("/updateData") and response.status == 200):
+        page.click("#osy-saveRYTdata")
+
+    data = json.loads((storage / CASE / "RY.json").read_text(encoding="utf-8"))
+    assert data["RY_TEST"][scenario_id][0]["2020"] is None
 
 
 def test_rtsm_empty_activity_keeps_the_model_selection_workflow(page, parameter_url, storage):
