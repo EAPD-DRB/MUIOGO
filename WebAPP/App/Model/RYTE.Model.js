@@ -1,157 +1,42 @@
 import { DataModel } from "../../Classes/DataModel.Class.js";
 
 export class Model {
-
     constructor(casename, genData, RYTEdata, group, PARAMETERS, param) {
         this.d = 2;
-        this.decimal = 'd' + this.d;
-        if (casename) {
+        if (!casename) return;
 
-            let datafields = [];
-            let datafieldsChart = [];
-            let columns = [];
-            let series = [];
+        const years = genData['osy-years'];
+        const scenarios = genData['osy-scenarios'];
+        const techs = DataModel.emissionTechs(genData['osy-tech']);
+        const emissions = DataModel.activityEmis(genData);
+        const scenarioClasses = Object.fromEntries(
+            scenarios.map((scenario, index) => [scenario.ScenarioId, 'SC_' + index])
+        );
+        const nullable = row => row.ScId !== 'SC_0';
+        const validate = value => value >= 0 ? null : 'Value must be positive!';
 
-            let years = genData['osy-years'];
-            let emis = genData['osy-emis'];
-            let techs = genData['osy-tech'];
-            let scenarios = genData['osy-scenarios'];
-
-            let RYTEgrid = DataModel.RYTEgrid(genData, RYTEdata);
-            let RYTEchart = DataModel.RYTEchart(genData, RYTEdata);
-            let techIds = DataModel.TechId(genData);
-            let ActivityTechsEmis = DataModel.emissionTechs(techs);
-            let ActivityEmis = DataModel.activityEmis(genData);
-            let PARAMNAMES = DataModel.ParamName(PARAMETERS[group]);
-
-            let scClass = {};
-
-            datafieldsChart.push({ name: 'Year', type: 'string' });
-            $.each(scenarios, function (id, obj) {
-                scClass[obj.ScenarioId] = 'SC_' + id;
-                datafieldsChart.push({ name: obj.ScenarioId, type: 'number' });
-                series.push({ dataField: obj.ScenarioId, displayText: obj.Scenario });
-            });
-
-            datafields.push({ name: 'ScId', type: 'string' });
-            datafields.push({ name: 'Sc', type: 'string' });
-
-            datafields.push({ name: 'TechId', type: 'string' });
-            datafields.push({ name: 'Tech', type: 'string' });
-            datafields.push({ name: 'EmisId', type: 'string' });
-            datafields.push({ name: 'Emis', type: 'string' });
-
-            columns.push({ text: 'Scenario', datafield: 'Sc', pinned: true, editable: false, align: 'left' });
-            columns.push({ text: 'Technology', datafield: 'Tech', pinned: true, editable: false, align: 'center' })
-            columns.push({ text: 'Emission', datafield: 'Emis', pinned: true, editable: false, align: 'center' })
-
-
-            let validation = function (cell, value) {
-                if (value < 0) {
-                    return { result: false, message: 'Value must be positive!' };
-                } else {
-                    return true;
-                }
-            }
-
-            var cellclass = function (row, columnfield, value, data) {
-                return scClass[data.ScId];
-            }
-
-            let cellsrenderer = function (row, columnfield, value, defaulthtml, columnproperties) {
-                if (value === null || value === '') {
-                    return '<span style="margin: 4px; float:right; ">n/a</span>';
-                } else {
-                    var formattedValue = $.jqx.dataFormat.formatnumber(value, this.decimal);
-                    return '<span style="margin: 4px; float:right; ">' + formattedValue + '</span>';
-                }
-
-            }.bind(this);
-
-
-            let initeditor = function (row, cellvalue, editor, data) {
-                var scId = $('#osy-gridRYTE').jqxGrid('getcellvalue', row, 'ScId');
-                if (scId !== 'SC_0') {
-                    editor.jqxNumberInput({ decimalDigits: this.d, spinButtons: true, allowNull: true });
-                    $('#' + editor[0].id + ' input').keydown(function (event) {
-                        if (event.keyCode === 46 || event.keyCode === 8) {
-                            $('#' + editor[0].id).val(null);
-                        }
-                    })
-                }else{
-                    editor.jqxNumberInput({ decimalDigits: this.d, spinButtons: true, allowNull: false });
-                    editor.val(cellvalue);
-                }
-            }.bind(this);
-
-            let geteditorvalue =  function (row, cellvalue, editor) {
-                return editor.val() == null ? null : editor.val();
-            }
-
-            $.each(years, function (id, year) {
-                datafields.push({ name: year, type: 'number' });
-                columns.push({
-                    text: year, datafield: year, cellsalign: 'right', align: 'center', columntype: 'numberinput', cellsformat: 'd2',
-                    groupable: false,
-                    initeditor: initeditor,
-                    validation: validation,
-                    cellsrenderer: cellsrenderer,
-                    cellclassname: cellclass,
-                    geteditorvalue: geteditorvalue
-                });
-            });
-
-            var srcGrid = {
-                datatype: "json",
-                localdata: RYTEgrid,
-                root: param,
-                datafields: datafields,
-            };
-
-            var srcChart = {
-                datatype: "json",
-                localdata: RYTEchart,
-                root: param + '>' + ActivityTechsEmis[0]['TechId'] + '>' + ActivityEmis[ActivityTechsEmis[0]['TechId']][0]['EmisId'],
-                datafields: datafieldsChart,
-            };
-
-            this.casename = casename;
-            this.years = years;
-            this.techs = ActivityTechsEmis;
-            this.techIds = techIds;
-            this.emis = ActivityEmis;
-            this.scenarios = scenarios;
-            this.scenariosCount = scenarios.length;
-            this.datafields = datafields;
-            this.datafieldsChart = datafieldsChart;
-            this.columns = columns;
-            this.series = series;
-            this.gridData = RYTEgrid;
-            this.chartData = RYTEchart;
-            this.genData = genData;
-            this.param = param;
-            this.PARAMNAMES = PARAMNAMES;
-            this.group = group;
-            this.srcGrid = srcGrid;
-            this.srcChart = srcChart;
-            this.PARAMETERS = PARAMETERS;
-        } else {
-            this.casename = null;
-            this.years = null;
-            this.techs = null;
-            this.datafields = null;
-            this.datafieldsChart = null;
-            this.columns = null;
-            this.columns = null;
-            this.gridData = null;
-            this.chartData = null;
-            this.genData = null;
-            this.param = param;
-            this.PARAMNAMES = PARAMNAMES;
-            this.group = group;
-            this.srcGrid = null;
-            this.srcChart = null;
-            this.PARAMETERS = PARAMETERS;
-        }
+        this.casename = casename;
+        this.years = years;
+        this.techs = techs;
+        this.techIds = DataModel.TechId(genData);
+        this.emis = emissions;
+        this.scenarios = scenarios;
+        this.scenariosCount = scenarios.length;
+        this.columns = [
+            { title: 'Scenario', field: 'Sc', frozen: true, minWidth: 80, tooltipField: 'ScDesc' },
+            { title: 'Technology', field: 'Tech', frozen: true, minWidth: 110, menu: true, tooltipField: 'TechDesc' },
+            { title: 'Emission', field: 'Emis', frozen: true, minWidth: 90, menu: true, tooltipField: 'EmiDesc' },
+            ...years.map(year => ({
+                title: year, field: year, minWidth: 55,
+                number: { nullable, validate }
+            }))
+        ];
+        this.rowClass = row => scenarioClasses[row.ScId];
+        this.gridData = DataModel.RYTEgrid(genData, RYTEdata);
+        this.genData = genData;
+        this.param = param;
+        this.PARAMNAMES = DataModel.ParamName(PARAMETERS[group]);
+        this.group = group;
+        this.PARAMETERS = PARAMETERS;
     }
 }

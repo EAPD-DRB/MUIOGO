@@ -26,6 +26,11 @@ SPECS = [
         "keys": {}, "value": 3.125,
     },
     {
+        "group": "RYTE", "param": "EAR", "file": "RYTE.json",
+        "grid": "osy-gridRYTE", "save": "osy-saveRYTEdata",
+        "keys": {"TechId": "TEC_0", "EmisId": "EMI_0"}, "value": 0.625,
+    },
+    {
         "group": "RYCn", "param": "UCC", "file": "RYCn.json",
         "grid": "osy-gridRYCn", "save": "osy-saveRYCndata",
         "keys": {"ConId": "CO_nfp2y"}, "value": 12.25,
@@ -103,9 +108,15 @@ def storage(tmp_path_factory):
         "default": 0, "enable": True, "menu": 1, "setrelation": ["r", "y"],
         "unitRule": {"cat": [""]},
     }]
+    parameters["RYTE"] = [{
+        "id": "EAR", "value": "Emission Activity Ratio", "name": "EmissionActivityRatio",
+        "default": 0, "enable": True, "menu": 1, "setrelation": ["r", "y", "t", "e"],
+        "unitRule": {"cat": [""]},
+    }]
     parameters_path.write_text(json.dumps(parameters, indent=4), encoding="utf-8")
-    scenarios = json.loads((root / CASE / "genData.json").read_text(encoding="utf-8"))["osy-scenarios"]
-    years = json.loads((root / CASE / "genData.json").read_text(encoding="utf-8"))["osy-years"]
+    gen_data = json.loads((root / CASE / "genData.json").read_text(encoding="utf-8"))
+    scenarios = gen_data["osy-scenarios"]
+    years = gen_data["osy-years"]
     ry_data = {
         "RY_TEST": {
             scenario["ScenarioId"]: [{str(year): 1 if index == 0 else None for year in years}]
@@ -113,6 +124,24 @@ def storage(tmp_path_factory):
         }
     }
     (root / CASE / "RY.json").write_text(json.dumps(ry_data, indent=4), encoding="utf-8")
+    emission_rows = [
+        (tech["TechId"], emission_id)
+        for tech in gen_data["osy-tech"]
+        for emission_id in tech["EAR"]
+    ]
+    ryte_data = {
+        "EAR": {
+            scenario["ScenarioId"]: [
+                {
+                    "TechId": tech_id, "EmisId": emission_id,
+                    **{str(year): 1 if scenario_index == 0 else None for year in years},
+                }
+                for tech_id, emission_id in emission_rows
+            ]
+            for scenario_index, scenario in enumerate(scenarios)
+        }
+    }
+    (root / CASE / "RYTE.json").write_text(json.dumps(ryte_data, indent=4), encoding="utf-8")
     return root
 
 
@@ -190,6 +219,23 @@ def test_edit_save_and_reload(page, parameter_url, storage, spec):
         base_series = next(series for series in chart["series"] if series["name"] == "SC_0")
         assert base_series["data"][0] == spec["value"]
 
+    if spec["group"] == "RYTE":
+        expect(page.locator("#osy-chartRYTE canvas")).to_be_visible()
+        chart = page.evaluate(
+            """() => echarts.getInstanceByDom(document.querySelector('#osy-chartRYTE')).getOption()"""
+        )
+        assert page.locator("#osy-techs").input_value() == spec["keys"]["TechId"]
+        assert page.locator("#osy-emis").input_value() == spec["keys"]["EmisId"]
+        base_series = next(series for series in chart["series"] if series["name"] == "SC_0")
+        assert base_series["data"][0] == spec["value"]
+        page.locator("#osy-techs").select_option("TEC_bh0wr")
+        expect(page.locator("#osy-emis")).to_have_value("EMI_0")
+        page.locator("#osy-emis").select_option("EMI_6ku9o")
+        assert page.evaluate(
+            """() => echarts.getInstanceByDom(document.querySelector('#osy-chartRYTE'))
+                .getOption().series.some(series => series.name === 'SC_0')"""
+        )
+
 
 def test_ry_empty_scenario_override_remains_null(page, parameter_url, storage):
     gen_data = json.loads((storage / CASE / "genData.json").read_text(encoding="utf-8"))
@@ -215,6 +261,68 @@ def test_ry_empty_scenario_override_remains_null(page, parameter_url, storage):
 
     data = json.loads((storage / CASE / "RY.json").read_text(encoding="utf-8"))
     assert data["RY_TEST"][scenario_id][0]["2020"] is None
+
+
+def test_ryte_empty_scenario_override_remains_null(page, parameter_url, storage):
+    gen_data = json.loads((storage / CASE / "genData.json").read_text(encoding="utf-8"))
+    scenario_id = gen_data["osy-scenarios"][1]["ScenarioId"]
+    page.route("**/DataStorage/**", lambda route: serve_storage(route, storage))
+    page.goto(parameter_url)
+    page.evaluate(
+        """async (casename) => {
+            localStorage.setItem('osy-model', 'clews');
+            await fetch('/setSession', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({case: casename})});
+        }""",
+        CASE,
+    )
+    page.goto(f"{parameter_url}/#/RYTE/EAR")
+    expect(page.locator("#osy-gridRYTE.tabulator .tabulator-row").first).to_be_visible()
+    page.evaluate(
+        """scenario => Tabulator.findTable('#osy-gridRYTE')[0]
+            .getRow(`${scenario}|TEC_0|EMI_0`).getCell('2020').setValue(null)""",
+        scenario_id,
+    )
+    with page.expect_response(lambda response: response.url.endswith("/updateData") and response.status == 200):
+        page.click("#osy-saveRYTEdata")
+
+    data = json.loads((storage / CASE / "RYTE.json").read_text(encoding="utf-8"))
+    row = next(item for item in data["EAR"][scenario_id] if item["TechId"] == "TEC_0" and item["EmisId"] == "EMI_0")
+    assert row["2020"] is None
+
+
+def test_ryte_scenario_filter_and_remove_target_the_selected_pair(page, parameter_url, storage):
+    gen_data = json.loads((storage / CASE / "genData.json").read_text(encoding="utf-8"))
+    scenario = gen_data["osy-scenarios"][1]
+    row_key = f"{scenario['ScenarioId']}|TEC_0|EMI_0"
+    page.route("**/DataStorage/**", lambda route: serve_storage(route, storage))
+    page.goto(parameter_url)
+    page.evaluate(
+        """async (casename) => {
+            localStorage.setItem('osy-model', 'clews');
+            await fetch('/setSession', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({case: casename})});
+        }""",
+        CASE,
+    )
+    page.goto(f"{parameter_url}/#/RYTE/EAR")
+    expect(page.locator("#osy-gridRYTE.tabulator .tabulator-row").first).to_be_visible()
+    page.evaluate(
+        """([key, value]) => Tabulator.findTable('#osy-gridRYTE')[0]
+            .getRow(key).getCell('2020').setValue(value)""",
+        [row_key, 4.5],
+    )
+    page.locator("#osy-scenarios").select_option(label=scenario["Scenario"])
+    page.locator("#osy-techNames").select_option(label="MINCOA")
+    page.locator("#osy-emiNames").select_option(label="CO2")
+    page.click("#osy-openScData")
+    assert row_key in page.evaluate(
+        """() => Tabulator.findTable('#osy-gridRYTE')[0].getRows('active').map(row => row.getIndex())"""
+    )
+    page.click("#osy-removeScData")
+    assert page.evaluate(
+        """key => Tabulator.findTable('#osy-gridRYTE')[0].getRow(key).getData()['2020']""", row_key
+    ) is None
 
 
 def test_rtsm_empty_activity_keeps_the_model_selection_workflow(page, parameter_url, storage):
