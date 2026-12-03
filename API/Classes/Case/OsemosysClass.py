@@ -831,7 +831,12 @@ class Osemosys():
                         byTech['groupId'] = group
                         byTech['param'] = obj['id']
                         byTech['paramName'] = obj['value']
-                        for sc, array in jsonData[group][obj['id']].items():
+                        if obj['id'] not in jsonData[group]:
+                            continue
+                        parameter_data = jsonData[group][obj['id']]
+                        if not isinstance(parameter_data, dict):
+                            raise ValueError(f"Invalid {group}.{obj['id']} parameter data")
+                        for sc, array in parameter_data.items():
                             byTech['ScId'] = sc
                             for obj2 in array:
                                 if obj2['TechId'] == tech['TechId']:
@@ -865,7 +870,12 @@ class Osemosys():
                         byComm['groupId'] = group
                         byComm['param'] = obj['id']
                         byComm['paramName'] = obj['value']
-                        for sc, array in jsonData[group][obj['id']].items():
+                        if obj['id'] not in jsonData[group]:
+                            continue
+                        parameter_data = jsonData[group][obj['id']]
+                        if not isinstance(parameter_data, dict):
+                            raise ValueError(f"Invalid {group}.{obj['id']} parameter data")
+                        for sc, array in parameter_data.items():
                             byComm['ScId'] = sc
                             for obj2 in array:
                                 if obj2['CommId'] == tech['CommId']:
@@ -899,7 +909,12 @@ class Osemosys():
                         byEmi['groupId'] = group
                         byEmi['param'] = obj['id']
                         byEmi['paramName'] = obj['value']
-                        for sc, array in jsonData[group][obj['id']].items():
+                        if obj['id'] not in jsonData[group]:
+                            continue
+                        parameter_data = jsonData[group][obj['id']]
+                        if not isinstance(parameter_data, dict):
+                            raise ValueError(f"Invalid {group}.{obj['id']} parameter data")
+                        for sc, array in parameter_data.items():
                             byEmi['ScId'] = sc
                             for obj2 in array:
                                 if obj2['EmisId'] == tech['EmisId']:
@@ -933,7 +948,12 @@ class Osemosys():
                         byTech['groupId'] = group
                         byTech['param'] = obj['id']
                         byTech['paramName'] = obj['value']
-                        for sc, array in jsonData[group][obj['id']].items():
+                        if obj['id'] not in jsonData[group]:
+                            continue
+                        parameter_data = jsonData[group][obj['id']]
+                        if not isinstance(parameter_data, dict):
+                            raise ValueError(f"Invalid {group}.{obj['id']} parameter data")
+                        for sc, array in parameter_data.items():
                             byTech['ScId'] = sc
                             for obj2 in array:
                                 for k,v in obj2.items():
@@ -955,7 +975,12 @@ class Osemosys():
                         byEmi['groupId'] = group
                         byEmi['param'] = obj['id']
                         byEmi['paramName'] = obj['value']
-                        for sc, array in jsonData[group][obj['id']].items():
+                        if obj['id'] not in jsonData[group]:
+                            continue
+                        parameter_data = jsonData[group][obj['id']]
+                        if not isinstance(parameter_data, dict):
+                            raise ValueError(f"Invalid {group}.{obj['id']} parameter data")
+                        for sc, array in parameter_data.items():
                             byEmi['ScId'] = sc
                             for obj2 in array:
                                 for k,v in obj2.items():

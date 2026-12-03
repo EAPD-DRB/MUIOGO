@@ -18,7 +18,7 @@ def make_view_data_case(storage):
     selected = {
         "RT": ["OL"], "RE": ["MPEL"], "RYT": ["CC"], "RYC": ["SAD"],
         "RYE": ["EP"], "RYTM": ["VC"], "RYTC": ["INCR"],
-        "RYTCM": ["OAR"], "RYTEM": ["EAR"], "RYTTs": ["CF"],
+        "RYTCM": ["OAR"], "RYTEM": ["EAR"], "RYTTs": ["CF", "OP"],
         "RYCTs": ["SDP"], "RYTCn": ["CAM"],
     }
     parameters = {

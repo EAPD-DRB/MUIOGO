@@ -94,6 +94,18 @@ def rows(page, kind, entity, scalar):
     """, {"kind": kind, "entity": entity, "scalar": scalar})
 
 
+def test_no_active_case_does_not_request_null_model(page, edit_server):
+    url, _ = edit_server
+    page.goto(url)
+    assert page.request.post(f"{url}/setSession", data={"case": None}).ok
+    null_requests = []
+    page.on("request", lambda request: null_requests.append(request.url)
+            if "/DataStorage/null/" in request.url else None)
+    page.evaluate("location.hash = '/ViewData'")
+    page.wait_for_timeout(500)
+    assert null_requests == []
+
+
 @pytest.mark.parametrize("kind,entity,group,param,scenario,selectors,value", [
     ("Tech", "T1", "RYT", "CC", "SC_0", {}, 4.5),
     ("Tech", "T1", "RYTM", "VC", "SC_0", {"MoId": "2"}, 0),
