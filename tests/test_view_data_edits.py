@@ -28,7 +28,7 @@ def annual_payload(group="RYTM", param="VC", **changes):
 
 
 def snapshot(case):
-    return {str(p.relative_to(case.parent)): p.read_bytes()
+    return {p.relative_to(case.parent).as_posix(): p.read_bytes()
             for p in case.parent.rglob("*.json")}
 
 

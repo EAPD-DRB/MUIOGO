@@ -32,7 +32,8 @@ export class SmartAdmin {
                 },
                 onFinish: function (data) {
                     Html.years(data.from, data.to, years);
-                    $("#osy-caseForm").jqxValidator('validateInput', '#osy-years');
+                    const form = document.querySelector("#osy-caseForm");
+                    if (form && form._osyValidator) form._osyValidator.validateInput('#osy-years');
                 }
             });
         }

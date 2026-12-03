@@ -200,30 +200,10 @@ label.select {
     background: #fafafa;
 }
 
-/*pivit grid paddin pinned column*/
-.jqx-pivotgrid-item {
-    padding: 0px!important;
-}
-
-#osy-grid .jqx-grid-cell
-{
-    border-style: dotted none dotted none;
-    color:var(--main-color)!important;
-}
-
-/* .jqx-widget-header {
-    background-color: var(--main-lighter-color)!important;
-    color: #fff;
-} */
-
 .smart-form .checkbox input+i:after {
     /* color: var(--main-lighter-color)!important; */
     color: whitesmoke!important;
     
-}
-
-.jqx-widget-content-bootstrap {
-    z-index: 99;
 }
 
 .irs-bar {
@@ -252,137 +232,6 @@ label.select {
  .smart-form .radio input:checked+i, .smart-form .toggle input:checked+i {
      border-color:  var(--main-lighter-color)!important;
      background-color: var(--second-color)!important;
-}
-
-
-/*bootsratb jqx grid ***********/
-/* .jqx-widget-header-bootstrap {
-    background: repeat-x #f7f7f7;
-    background-image: -webkit-linear-gradient(top,#FFF 0,#EEE 100%);
-    background-image: -o-linear-gradient(top,#FFF 0,#EEE 100%);
-    background-image: linear-gradient(to bottom,#FFF 0,#EEE 100%);
-    filter: progid:DXImageTransform.Microsoft.gradient(startColorstr='#ffffffff', endColorstr='#ffeeeeee', GradientType=0);
-    font-weight: bold;
-    color:var(--main-color)!important;
-} */
-
-.jqx-widget-header-bootstrap{
-    border-bottom: 2px solid var(--main-color) !important;
-    color: var(--main-color)!important;
-    background-color: var(--background-color) !important;
-    font-weight: 700!important;
-}
-
-/* .jqx-grid-cell-bootstrap{
-    color:var(--main-color)!important;
-}
-
-.jqx-grid-cell-pinned-bootstrap {
-    background-color: var(--background-color) !important;
-    font-weight: 700!important;
-}
-
-.jqx-grid-cell-pinned-bootstrap.jqx-grid-cell-alt {
-    background: #f9f9f9 !important; 
-}
-
-.jqx-grid-cell-selected-bootstrap {
-    color: whitesmoke!important;
-    background-color: var(--second-color) !important;
-} */
-
-
-/* 1) Osnovno ponašanje (već imaš) */
-.jqx-grid-cell-bootstrap {
-    color: var(--main-color) !important;
-}
-
-.jqx-grid-cell-pinned-bootstrap {
-    background-color: var(--background-color);
-    font-weight: 700 !important;
-}
-
-.jqx-grid-cell-pinned-bootstrap.jqx-grid-cell-alt {
-    background: #f9f9f9 ; /* alt pinned */
-}
-
-/* 2) Selektovana ćelija (regularna) – već imaš */
-.jqx-grid-cell-selected-bootstrap {
-    color: whitesmoke !important;
-    background-color: var(--second-lighter-color) !important;
-    background-image: none !important; /* ukini gradiente ako ih ima */
-    border: 1px solid #f2f2f2!important;
-}
-
-/* 3) Selektovana + pinned: neka selekcija uvijek pobijedi pinned */
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-pinned-bootstrap {
-    color: whitesmoke !important;
-    background-color: var(--second-lighter-color) !important;
-    background-image: none !important;
-    border: 1px solid #f2f2f2!important;
-}
-
-/* 4) Selektovana + pinned + alt: isto kao gore, samo dodatno nadjačaj alt */
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-pinned-bootstrap.jqx-grid-cell-alt {
-    color: whitesmoke !important;
-    background-color: var(--second-lighter-color) !important;
-    background-image: none !important;
-}
-
-  /*scenario cells*/
-.jqx-grid-cell-bootstrap.SC_1{
-    background-color: #ffe6e6!important;
-}
- 
-/* .jqx-grid-cell-bootstrap.jqx-grid-cell-alt.SC_1{
-    background-color: #ffcccc!important;
-} */
-
-    .jqx-grid-cell-bootstrap.SC_2 {
-        background-color: #e6ffe6!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_3 {
-        background-color: #e6eeff!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_4 {
-        background-color: #ffffe6!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_5 {
-        background-color: #f2e6ff!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_6 {
-        background-color: #e6faff!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_7 {
-        background-color: #f7ffe6!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_8 {
-        background-color: #faebf5!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_9 {
-        background-color: #e6ffff!important;
-    }
-    .jqx-grid-cell-bootstrap.SC_10 {
-        background-color: #f0f0f5!important;
-    }
-
-
-/* Selektovana ćelija – nadjačaj SVE scenarije i pin/alt varijante */
-.jqx-grid-cell-selected-bootstrap,
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-pinned-bootstrap,
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-alt,
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-pinned-bootstrap.jqx-grid-cell-alt,
-/* selekcija + scenario klase (SC_...) */
-.jqx-grid-cell-selected-bootstrap[class*="SC_"],
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-pinned-bootstrap[class*="SC_"],
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-alt[class*="SC_"],
-.jqx-grid-cell-selected-bootstrap.jqx-grid-cell-pinned-bootstrap.jqx-grid-cell-alt[class*="SC_"] {
-    /* koristi 'background' (ne samo background-color) da pobijedi scenarije koji koriste background !important */
-    background: var(--second-lighter-color) !important;
-    color: whitesmoke !important;
-    background-image: none !important;
-    /* po potrebi ivica da se istakne selekcija */
-    border: 1px solid #f2f2f2 !important;
 }
 
 
@@ -985,31 +834,6 @@ li {
     padding: 6px 12px !important;
 }
 
-.jqx-tree-material .jqx-checkbox-material .jqx-checkbox-default-material, 
-.jqx-checkbox-material[checked] .jqx-checkbox-default-material, .jqx-tree-grid-checkbox[checked].jqx-checkbox-default-material, 
-.jqx-radiobutton-material[checked] .jqx-radiobutton-default-material {
-    background-color: var(--second-color)!important;
-    border-color: var(--main-color)!important;
-}
-
-
-.jqx-listitem-state-selected-material, 
-.jqx-menu-item-selected-material, .jqx-tree-item-selected-material, 
-.jqx-calendar-cell-selected-material, .jqx-grid-cell-selected-material, 
-jqx-menu-vertical-material .jqx-menu-item-top-selected-material, .jqx-grid-selectionarea-material, 
-.jqx-input-button-header-material, .jqx-input-button-innerHeader-material {
-    color: whitesmoke!important;
-    background-color: var(--second-color) !important;
-}
-
-
-.jqx-dropdownlist-content {
-    color: var(--main-color) !important;
-}
-.jqx-input-label-material {
-    color: var(--main-color) !important;
-}
-
 .nav-tabs>li.active>a {
     -webkit-box-shadow: 0 -2px 0 var(--second-color)!important;
     -moz-box-shadow: 0 -2px 0 var(--second-color)!important;
@@ -1028,11 +852,6 @@ jqx-menu-vertical-material .jqx-menu-item-top-selected-material, .jqx-grid-selec
     border: 1px solid var(--main-color)!important;
 }
 
-.jqx-dropdownlist-state-selected-material, .jqx-combobox-state-selected-material {
-    color: var(--second-color)!important;
-}
-
-
 .select2-container .select2-selection--single {
     height: 40px;
     line-height: 40px;
@@ -1048,11 +867,6 @@ jqx-menu-vertical-material .jqx-menu-item-top-selected-material, .jqx-grid-selec
 .select2-container .select2-dropdown {
     border-radius: 0px; /* Remove border-radius */
 }
-
-.jqx-grid-column-filterbutton-bootstrap {
-    display: none !important;
-}
-
 
 .smart-style-4 #content>.row:first-child {
     background-color: transparent!important; 
@@ -1296,6 +1110,16 @@ jqx-menu-vertical-material .jqx-menu-item-top-selected-material, .jqx-grid-selec
 /* Mirror the selected range onto its column headers. */
 #pivotGrid .tabulator-header .tabulator-col.result-grid-range-header { background: #628da8; color: #fff; }
 .tabulator-menu .fa { width: 16px; margin-right: 6px; text-align: center; }
+.osy-settings-unit-filter { margin-bottom: 6px; }
+.osy-settings-unit-list { max-height: 535px; overflow-y: auto; border: 1px solid #b9b9b9; background: #fff; }
+.osy-settings-unit-group { margin: 0; padding: 0 0 4px; border: 0; }
+.osy-settings-unit-group legend { width: 100%; margin: 0; padding: 7px 10px 4px; border: 0; background: #f4f4f4; color: #555; font-size: 12px; font-weight: 700; }
+.osy-settings-unit-option { display: flex; align-items: center; gap: 7px; margin: 0; padding: 5px 10px; font-weight: 400; cursor: pointer; }
+.osy-settings-unit-option[hidden], .osy-settings-unit-group[hidden] { display: none; }
+.osy-settings-unit-option:hover { background: #f0f5f8; }
+.osy-settings-unit-option input { margin: 0; }
+.osy-validator-invalid { border-color: #b94a48 !important; }
+.osy-validator-error-label { display: block; margin-top: 4px; color: #b94a48; font-size: 12px; font-weight: 600; }
 .result-grid-detail-dialog.in { display: flex !important; align-items: center; padding: 20px !important; }
 .result-grid-detail-dialog .modal-dialog { width: min(1100px, calc(100% - 40px)); max-height: calc(100vh - 40px); margin: 0 auto; }
 .result-grid-detail-dialog .modal-content { display: flex; flex-direction: column; max-height: calc(100vh - 40px); }

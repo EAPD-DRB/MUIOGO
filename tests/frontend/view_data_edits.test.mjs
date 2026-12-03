@@ -65,7 +65,7 @@ test('non-yearly edit transport preserves zero and normalizes unused IDs', async
     });
 });
 
-test('UI cache selection separates every index and normalizes jqx mode types', () => {
+test('UI cache selection separates every index and normalizes mode types', () => {
     const cell = {
         ScId: 'SC_0', groupId: 'RYTM', param: 'VC', TechId: 'T1',
         CommId: null, EmisId: null, TsId: null, MoId: 1, ConId: null,

@@ -6,6 +6,8 @@ import { Model } from "../Model/DataFile.Model.js";
 import { MessageSelect } from "./MessageSelect.js";
 import { DefaultObj } from "../../Classes/DefaultObj.Class.js";
 import { Sidebar } from "./Sidebar.js";
+import { SortableList } from "../../Classes/SortableList.Class.js";
+import { FormValidator } from "../../Classes/FormValidator.Class.js";
 
 export default class DataFile {
     static onLoad() {
@@ -209,7 +211,6 @@ export default class DataFile {
             $('#osy-order').modal('toggle');
 
             //nema potrebe da spasavmo scenario order jer se on ada nalazi u resData
-            // let order = $("#osy-scOrder").jqxSortable("toArray")
             // var scAcitive = new Array();
             // $.each($('input[type="checkbox"]:checked'), function (key, value) {
             //     scAcitive.push($(value).attr("id"));
@@ -250,10 +251,7 @@ export default class DataFile {
             // })
         });
 
-        $("#osy-caseRun").jqxValidator({
-            hintType: 'label',
-            animationDuration: 500,
-            rules: [
+        const validator = FormValidator.attach("#osy-caseRun", [
                 { input: '#osy-casename', message: "Case name is required field!", action: 'keyup', rule: 'required' },
                 {
                     input: '#osy-casename', message: "Entered case name is not allowed!", action: 'keyup', rule: function (input, commit) {
@@ -262,15 +260,14 @@ export default class DataFile {
                         return result;
                     }
                 }
-            ]
-        });
+        ]);
 
         let update = false;
         $("#osy-createCaseRun").off('click');
         $("#osy-createCaseRun").on('click', function (event) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            $("#osy-caseRun").jqxValidator('validate')
+            validator.validate()
         });
 
         $("#osy-updateCaseRun").off('click');
@@ -278,7 +275,7 @@ export default class DataFile {
             event.preventDefault();
             event.stopImmediatePropagation();
             update = true;
-            $("#osy-caseRun").jqxValidator('validate')
+            validator.validate()
         });
 
         $("#osy-newCaseRun").off('click');
@@ -322,7 +319,7 @@ export default class DataFile {
             let oldcaserunname = model.cs;
             var desc = $("#osy-desc").val();
 
-            let order = $("#osy-scOrder").jqxSortable("toArray")
+            let order = SortableList.ids("#osy-scOrder")
             var scAcitive = new Array();
 
             $.each($('input[type="checkbox"]:checked'), function (key, value) {
