@@ -11,6 +11,7 @@ pytest job skips this module.
 """
 
 import json
+import os
 import shutil
 import threading
 from pathlib import Path
@@ -26,11 +27,8 @@ from app import app as flask_app
 from Classes.Base import Config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SOURCE_STORAGE = REPO_ROOT / "WebAPP" / "DataStorage"
+SOURCE_STORAGE = Path(os.environ.get("MUIOGO_TEST_DATA_STORAGE", REPO_ROOT / "WebAPP" / "DataStorage"))
 CASE = "CLEWs Demo"
-# Low_prc / RSCPRC holds the demo's only RYT override: TAU for all 16 years.
-OVERRIDE = "SC_cmjth|TEC_ssoh1"
-BASE_ROW = "SC_0|TEC_egvvw"  # ACE_VEN_TEST
 TABLE = "Tabulator.findTable('#osy-gridRYT')[0]"
 
 expect.set_options(timeout=15_000)
@@ -66,6 +64,26 @@ def ryt_url(storage):
 
 def read_ryt(storage):
     return json.loads((storage / CASE / "RYT.json").read_text(encoding="utf-8"))
+
+
+def read_gen_data(storage):
+    return json.loads((storage / CASE / "genData.json").read_text(encoding="utf-8"))
+
+
+def technology_id(storage, name):
+    return next(tech["TechId"] for tech in read_gen_data(storage)["osy-tech"] if tech["Tech"] == name)
+
+
+def override_row(storage):
+    data = read_ryt(storage)
+    for parameter, scenarios in data.items():
+        for scenario_id, rows in scenarios.items():
+            if scenario_id == "SC_0":
+                continue
+            for row in rows:
+                if any(field.isdecimal() and value is not None for field, value in row.items()):
+                    return parameter, scenario_id, row["TechId"]
+    raise AssertionError("The demo must contain a non-base RYT override")
 
 
 def changed_cells(before, after):
@@ -149,35 +167,43 @@ def save(page):
 
 def test_cleared_override_is_saved_as_null_after_switching_parameter(grid, storage):
     before = read_ryt(storage)
-    edit(grid, OVERRIDE, "2021", "")
+    parameter, scenario_id, tech_id = override_row(storage)
+    key = f"{scenario_id}|{tech_id}"
+    select_param(grid, parameter)
+    edit(grid, key, "2021", "")
     # jqxGrid reloaded the grid from a copy holding 0 for cleared cells here.
     select_param(grid, "COTU")
-    select_param(grid, "TAU")
-    assert value(grid, OVERRIDE, "2021") is None
+    select_param(grid, parameter)
+    assert value(grid, key, "2021") is None
     save(grid)
-    assert changed_cells(before, read_ryt(storage)) == {("TAU", "SC_cmjth", "TEC_ssoh1", "2021"): None}
+    assert changed_cells(before, read_ryt(storage)) == {(parameter, scenario_id, tech_id, "2021"): None}
 
 
 def test_typed_zero_is_saved_as_zero(grid, storage):
     before = read_ryt(storage)
-    edit(grid, OVERRIDE, "2022", "0")
+    parameter, scenario_id, tech_id = override_row(storage)
+    key = f"{scenario_id}|{tech_id}"
+    select_param(grid, parameter)
+    edit(grid, key, "2022", "0")
     save(grid)
-    assert changed_cells(before, read_ryt(storage)) == {("TAU", "SC_cmjth", "TEC_ssoh1", "2022"): 0}
+    assert changed_cells(before, read_ryt(storage)) == {(parameter, scenario_id, tech_id, "2022"): 0}
 
 
-def test_base_scenario_value_cannot_be_cleared(grid):
-    edit(grid, BASE_ROW, "2020", "")
+def test_base_scenario_value_cannot_be_cleared(grid, storage):
+    base_row = f"SC_0|{technology_id(storage, 'PWRCOA')}"
+    edit(grid, base_row, "2020", "")
     expect(grid.locator("#osy-gridRYT .tabulator-validation-fail")).to_have_count(1)
     grid.keyboard.press("Escape")
-    assert value(grid, BASE_ROW, "2020") == 999999
+    assert value(grid, base_row, "2020") == 999999
 
 
 def test_negative_values_follow_parameter_rules(grid, storage):
+    base_row = f"SC_0|{technology_id(storage, 'PWRCOA')}"
     select_param(grid, "TAL")
-    edit(grid, BASE_ROW, "2020", "-5")
+    edit(grid, base_row, "2020", "-5")
     expect(grid.locator("#osy-gridRYT .tabulator-validation-fail")).to_have_count(1)
     grid.keyboard.press("Escape")
-    assert value(grid, BASE_ROW, "2020") == 0
+    assert value(grid, base_row, "2020") == 0
 
     select_param(grid, "CC")
     before = read_ryt(storage)
@@ -196,6 +222,8 @@ def test_saving_without_edits_keeps_values_and_types(grid, storage):
 
 def test_edit_after_sorting_and_filtering_updates_the_intended_row(grid, storage):
     before = read_ryt(storage)
+    tech_id = technology_id(storage, "PWRCOA")
+    base_row = f"SC_0|{tech_id}"
     title = grid.locator("#osy-gridRYT .tabulator-col[tabulator-field='Tech'] .tabulator-col-title")
     title.click()
     title.click()
@@ -203,12 +231,12 @@ def test_edit_after_sorting_and_filtering_updates_the_intended_row(grid, storage
     grid.locator("#osy-gridRYT .tabulator-col[tabulator-field='Tech'] .tabulator-header-popup-button").click()
     menu = grid.locator(".osy-grid-menu")
     expect(menu).to_be_visible()
-    menu.locator("[data-part='firstValue']").fill("ACE")
+    menu.locator("[data-part='firstValue']").fill("PWR")
     menu.locator("[data-act='filter']").click()
-    grid.wait_for_function(f"() => {TABLE}.getData('active').every(row => row.Tech.toUpperCase().includes('ACE'))")
-    edit(grid, BASE_ROW, "2025", "123.4567")
+    grid.wait_for_function(f"() => {TABLE}.getData('active').every(row => row.Tech.toUpperCase().includes('PWR'))")
+    edit(grid, base_row, "2025", "123.4567")
     save(grid)
-    assert changed_cells(before, read_ryt(storage)) == {("TAU", "SC_0", "TEC_egvvw", "2025"): 123.4567}
+    assert changed_cells(before, read_ryt(storage)) == {("TAU", "SC_0", tech_id, "2025"): 123.4567}
 
 
 def test_paste_writes_a_block_into_the_selected_rows(grid, storage):

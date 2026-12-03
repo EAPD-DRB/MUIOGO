@@ -1,6 +1,7 @@
 """Focused browser coverage for the simple shared parameter-grid migrations."""
 
 import json
+import os
 import shutil
 import threading
 from pathlib import Path
@@ -16,7 +17,7 @@ from app import app as flask_app
 from Classes.Base import Config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SOURCE_STORAGE = REPO_ROOT / "WebAPP" / "DataStorage"
+SOURCE_STORAGE = Path(os.environ.get("MUIOGO_TEST_DATA_STORAGE", REPO_ROOT / "WebAPP" / "DataStorage"))
 CASE = "CLEWs Demo"
 
 SPECS = [
@@ -28,73 +29,73 @@ SPECS = [
     {
         "group": "RYTE", "param": "EAR", "file": "RYTE.json",
         "grid": "osy-gridRYTE", "save": "osy-saveRYTEdata",
-        "keys": {"TechId": "TEC_0", "EmisId": "EMI_0"}, "value": 0.625,
+        "keys": {"TechId": None, "EmisId": None}, "value": 0.625,
     },
     {
         "group": "RYTSM", "param": "TFS", "file": "RYTSM.json",
         "grid": "osy-gridRYTSM", "save": "osy-saveRYTSMdata",
-        "keys": {"TechId": "TEC_uyx53", "StgId": "STG_8sgc3", "MoId": 1}, "value": 0.875,
+        "keys": {"TechId": None, "StgId": None, "MoId": None}, "value": 0.875,
     },
     {
         "group": "RYCn", "param": "UCC", "file": "RYCn.json",
         "grid": "osy-gridRYCn", "save": "osy-saveRYCndata",
-        "keys": {"ConId": "CO_nfp2y"}, "value": 12.25,
+        "keys": {"ConId": None}, "value": 12.25,
     },
     {
         "group": "RYTs", "param": "YS", "file": "RYTs.json",
         "grid": "osy-gridRYTs", "save": "osy-saveRYTsdata",
-        "keys": {"TsId": "TS_0"}, "value": 0.375,
+        "keys": {"TsId": None}, "value": 0.375,
     },
     {
         "group": "RYCTs", "param": "SDP", "file": "RYCTs.json",
         "grid": "osy-gridRYCTs", "save": "osy-saveRYCTsdata",
-        "keys": {"CommId": "COM_nskze", "TsId": "TS_0"}, "value": 0.125,
+        "keys": {"CommId": None, "TsId": None}, "value": 0.125,
     },
     {
         "group": "RYSeDt", "param": "DIDT", "file": "RYSeDt.json",
         "grid": "osy-gridRYSeDt", "save": "osy-saveRYSeDtdata",
-        "keys": {"SeId": "SE_0", "DtId": "DT_0"}, "value": 0.875,
+        "keys": {"SeId": None, "DtId": None}, "value": 0.875,
     },
     {
         "group": "RYTTs", "param": "CF", "file": "RYTTs.json",
         "grid": "osy-gridRYTTs", "save": "osy-saveRYTTsdata",
-        "keys": {"TechId": "TEC_egvvw", "TsId": "TS_0"}, "value": 0.75,
+        "keys": {"TechId": None, "TsId": None}, "value": 0.75,
     },
     {
         "group": "RYTM", "param": "TAIML", "file": "RYTM.json",
         "grid": "osy-gridRYTM", "save": "osy-saveRYTMdata",
-        "keys": {"TechId": "TEC_egvvw", "MoId": 1}, "value": 4.25,
+        "keys": {"TechId": None, "MoId": None}, "value": 4.25,
     },
     {
         "group": "RYTM", "param": "VC", "file": "RYTM.json",
         "grid": "osy-gridRYTM", "save": "osy-saveRYTMdata",
-        "keys": {"TechId": "TEC_egvvw", "MoId": 1}, "value": -0.125,
+        "keys": {"TechId": None, "MoId": None}, "value": -0.125,
     },
     {
         "group": "RYTCM", "param": "OAR", "file": "RYTCM.json",
         "grid": "osy-gridRYTCM", "save": "osy-saveRYTCMdata",
-        "keys": {"TechId": "TEC_egvvw", "CommId": "COM_mtdxj", "MoId": 1}, "value": 0.625,
+        "keys": {"TechId": None, "CommId": None, "MoId": None}, "value": 0.625,
     },
     {
         "group": "RYTEM", "param": "EACR", "file": "RYTEM.json",
         "grid": "osy-gridRYTEM", "save": "osy-saveRYTEMdata",
-        "keys": {"TechId": "TEC_0", "EmisId": "EMI_0", "MoId": 1}, "value": -0.25,
+        "keys": {"TechId": None, "EmisId": None, "MoId": None}, "value": -0.25,
     },
     {
         "group": "RTSM", "param": "TFS", "file": "RTSM.json",
         "grid": "osy-gridRTSM", "save": "osy-saveRTSMdata",
-        "keys": {"TechId": "TEC_uyx53", "StgId": "STG_8sgc3", "MoId": 1},
+        "keys": {"TechId": None, "StgId": None, "MoId": None},
         "field": "Value", "value": 0.5,
     },
     {
         "group": "RYTC", "param": "ITCR", "file": "RYTC.json",
         "grid": "osy-gridRYTC", "save": "osy-saveRYTCdata",
-        "keys": {"TechId": "TEC_rlg98", "CommId": "COM_a42ut"}, "value": 0.015,
+        "keys": {"TechId": None, "CommId": None}, "value": 0.015,
     },
     {
         "group": "RYTCn", "param": "CAM", "file": "RYTCn.json",
         "grid": "osy-gridRYTCn", "save": "osy-saveRYTCndata",
-        "keys": {"TechId": "TEC_lh54o", "ConId": "CO_nfp2y"}, "value": -0.5,
+        "keys": {"TechId": None, "ConId": None}, "value": -0.5,
     },
 ]
 
@@ -164,6 +165,17 @@ def storage(tmp_path_factory):
         for param in ("TFS", "TTS")
     }
     (root / CASE / "RYTSM.json").write_text(json.dumps(rytsm_data, indent=4), encoding="utf-8")
+    for spec in SPECS:
+        if not spec["keys"]:
+            continue
+        data = json.loads((root / CASE / spec["file"]).read_text(encoding="utf-8"))
+        row = next(
+            row for row in data[spec["param"]]["SC_0"]
+            if all(key in row and row[key] is not None for key in spec["keys"])
+        )
+        spec["keys"] = {key: row[key] for key in spec["keys"]}
+    pwrcoa = next(tech["TechId"] for tech in gen_data["osy-tech"] if tech["Tech"] == "PWRCOA")
+    next(spec for spec in DYNAMIC_SPECS if spec["group"] == "RT")["field"] = pwrcoa
     return root
 
 
@@ -396,7 +408,7 @@ DYNAMIC_SPECS = [
     },
     {
         "group": "RT", "param": "OL", "file": "RT.json", "grid": "osy-gridRT",
-        "save": "osy-saveRYTdata", "field": "TEC_egvvw", "value": 7,
+        "save": "osy-saveRYTdata", "field": None, "value": 7,
     },
     {
         # RE's legacy columns deliberately had no active non-negative validator.

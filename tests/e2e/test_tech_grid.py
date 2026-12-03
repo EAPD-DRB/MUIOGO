@@ -11,6 +11,7 @@ pytest job skips this module.
 """
 
 import json
+import os
 import shutil
 import threading
 from pathlib import Path
@@ -26,7 +27,7 @@ from app import app as flask_app
 from Classes.Base import Config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SOURCE_STORAGE = REPO_ROOT / "WebAPP" / "DataStorage"
+SOURCE_STORAGE = Path(os.environ.get("MUIOGO_TEST_DATA_STORAGE", REPO_ROOT / "WebAPP" / "DataStorage"))
 CASE = "CLEWs Demo"
 TABLE = "Tabulator.findTable('#osy-gridTech')[0]"
 
@@ -64,6 +65,14 @@ def tech_url(storage):
 def read_techs(storage):
     data = json.loads((storage / CASE / "genData.json").read_text(encoding="utf-8"))
     return data, {tech["TechId"]: tech for tech in data["osy-tech"]}
+
+
+def technology_by_name(data, name):
+    return next(tech for tech in data["osy-tech"] if tech["Tech"] == name)
+
+
+def commodity_by_name(data, name):
+    return next(commodity for commodity in data["osy-comm"] if commodity["Comm"] == name)
 
 
 @pytest.fixture()
@@ -150,22 +159,26 @@ def test_grid_is_measured_after_the_tab_is_shown(grid):
 
 def test_rename_and_description_are_saved_by_technology_id(grid, storage):
     before, _ = read_techs(storage)
-    edit_text(grid, "TEC_egvvw", "Tech", "ACE_RENAMED")
-    edit_text(grid, "TEC_egvvw", "Desc", "  Renamed in test  ")
+    tech_id = technology_by_name(before, "PWRCOA")["TechId"]
+    edit_text(grid, tech_id, "Tech", "PWRCOA_RENAMED")
+    edit_text(grid, tech_id, "Desc", "  Renamed in test  ")
     save(grid)
     after, techs = read_techs(storage)
-    assert techs["TEC_egvvw"]["Tech"] == "ACE_RENAMED"
-    assert techs["TEC_egvvw"]["Desc"] == "Renamed in test"
+    assert techs[tech_id]["Tech"] == "PWRCOA_RENAMED"
+    assert techs[tech_id]["Desc"] == "Renamed in test"
     def others(data):
-        return [tech for tech in data["osy-tech"] if tech["TechId"] != "TEC_egvvw"]
+        return [tech for tech in data["osy-tech"] if tech["TechId"] != tech_id]
     assert others(after) == others(before)
 
 
-def test_duplicate_technology_name_is_rejected(grid):
-    edit_text(grid, "TEC_gdyzm", "Tech", "CoalPower")
+def test_duplicate_technology_name_is_rejected(grid, storage):
+    data, _ = read_techs(storage)
+    target = technology_by_name(data, "PWRTRN")
+    duplicate = technology_by_name(data, "PWRGAS")["Tech"]
+    edit_text(grid, target["TechId"], "Tech", duplicate)
     expect(grid.locator("#osy-gridTech .tabulator-validation-fail")).to_have_count(1)
     grid.keyboard.press("Escape")
-    assert value(grid, "TEC_gdyzm", "Tech") == "AAA_VEN"
+    assert value(grid, target["TechId"], "Tech") == target["Tech"]
 
 
 def test_edit_after_sorting_and_filtering_updates_the_intended_row(grid, storage):
@@ -190,23 +203,26 @@ def test_edit_after_sorting_and_filtering_updates_the_intended_row(grid, storage
 
 
 def test_commodity_multi_select_saves_ids(grid, storage):
-    cell(grid, "TEC_urpvw", "IAR").dblclick()
+    data, before = read_techs(storage)
+    target = technology_by_name(data, "PWRGAS")
+    commodity = commodity_by_name(data, "COA")
+    assert commodity["CommId"] not in target["IAR"]
+    cell(grid, target["TechId"], "IAR").dblclick()
     popup = grid.locator(".osy-datagrid-popup")
     expect(popup).to_be_visible()
     expect(popup.locator(".muio-multiselect-all")).to_have_count(0)
-    popup.locator(".muio-multiselect-search").fill("AAPPLE123")
-    item = popup.locator(".muio-multiselect-item", has_text="AAPPLE123")
+    popup.locator(".muio-multiselect-search").fill(commodity["Comm"])
+    item = popup.locator(".muio-multiselect-item", has_text=commodity["Comm"])
     # The commodity's description (CLEWs Demo) is shown as the item tooltip.
-    expect(item).to_have_attribute("title", "TEST1")
+    expect(item).to_have_attribute("title", commodity["Desc"])
     item.click()
     grid.mouse.click(5, 5)
     expect(popup).to_have_count(0)
-    _, before = read_techs(storage)
     save(grid)
     _, techs = read_techs(storage)
-    saved = techs["TEC_urpvw"]["IAR"]
+    saved = techs[target["TechId"]]["IAR"]
     # The grid stores ticked items in list order, as jqxGrid did, so membership is what matters.
-    assert sorted(saved) == sorted(before["TEC_urpvw"]["IAR"] + ["COM_b8gjq"])
+    assert sorted(saved) == sorted(before[target["TechId"]]["IAR"] + [commodity["CommId"]])
     assert len(saved) == len(set(saved))
 
 
@@ -227,20 +243,22 @@ def choose_unit(page, key, field, label):
 
 
 def test_unit_choice_saves_unit_ids_and_survives_reload(grid, storage):
-    choose_unit(grid, "TEC_tcmdh", "CapUnitId", "MW (Capacity)")
+    data, _ = read_techs(storage)
+    tech_id = technology_by_name(data, "PWRTRN")["TechId"]
+    choose_unit(grid, tech_id, "CapUnitId", "MW (Capacity)")
     expect(grid.get_by_text("Unit change warning!")).to_be_visible()
-    choose_unit(grid, "TEC_tcmdh", "ActUnitId", "TJ (Energy)")
+    choose_unit(grid, tech_id, "ActUnitId", "TJ (Energy)")
     save(grid)
     _, techs = read_techs(storage)
-    assert techs["TEC_tcmdh"]["CapUnitId"] == "MW"
-    assert techs["TEC_tcmdh"]["ActUnitId"] == "TJ"
+    assert techs[tech_id]["CapUnitId"] == "MW"
+    assert techs[tech_id]["ActUnitId"] == "TJ"
 
     grid.reload()
     grid.click("a#Techs")
     expect(grid.locator("#osy-gridTech.tabulator .tabulator-row").first).to_be_visible()
-    assert value(grid, "TEC_tcmdh", "CapUnitId") == "MW"
-    assert value(grid, "TEC_tcmdh", "ActUnitId") == "TJ"
-    assert cell(grid, "TEC_tcmdh", "CapUnitId").text_content().strip() == "MW"
+    assert value(grid, tech_id, "CapUnitId") == "MW"
+    assert value(grid, tech_id, "ActUnitId") == "TJ"
+    assert cell(grid, tech_id, "CapUnitId").text_content().strip() == "MW"
 
 
 def test_add_technology_puts_a_default_row_first(grid, storage):
@@ -257,30 +275,34 @@ def test_add_technology_puts_a_default_row_first(grid, storage):
 
 def test_delete_without_group_removes_only_that_technology(grid, storage):
     before, _ = read_techs(storage)
-    delete_button(grid, "TEC_ttjhn").click()
+    tech_id = technology_by_name(before, "RSCWND")["TechId"]
+    assert not technology_by_name(before, "RSCWND")["TG"]
+    delete_button(grid, tech_id).click()
     save(grid)
     after, techs = read_techs(storage)
-    assert "TEC_ttjhn" not in techs
-    assert after["osy-tech"] == [tech for tech in before["osy-tech"] if tech["TechId"] != "TEC_ttjhn"]
+    assert tech_id not in techs
+    assert after["osy-tech"] == [tech for tech in before["osy-tech"] if tech["TechId"] != tech_id]
 
 
 def test_delete_group_member_confirms_and_removes_constraint_references(grid, storage):
     before, _ = read_techs(storage)
-    assert any("TEC_zkcws" in constraint["CM"] for constraint in before["osy-constraints"])
-    delete_button(grid, "TEC_zkcws").click()
+    tech_id = technology_by_name(before, "PWRGAS")["TechId"]
+    assert any(tech_id in constraint["CM"] for constraint in before["osy-constraints"])
+    delete_button(grid, tech_id).click()
     grid.get_by_role("button", name="Yes", exact=True).click()
     save(grid)
     after, techs = read_techs(storage)
-    assert "TEC_zkcws" not in techs
-    assert not any("TEC_zkcws" in constraint["CM"] for constraint in after["osy-constraints"])
+    assert tech_id not in techs
+    assert not any(tech_id in constraint["CM"] for constraint in after["osy-constraints"])
 
 
 def test_delete_clears_the_storage_link(grid, storage):
     before, _ = read_techs(storage)
-    assert before["osy-stg"][0]["TTS"] == "TEC_mzxsr"
-    delete_button(grid, "TEC_mzxsr").click()
+    tech_id = before["osy-stg"][0]["TTS"]
+    assert tech_id in {tech["TechId"] for tech in before["osy-tech"]}
+    delete_button(grid, tech_id).click()
     save(grid)
     after, techs = read_techs(storage)
-    assert "TEC_mzxsr" not in techs
+    assert tech_id not in techs
     assert after["osy-stg"][0]["TTS"] == ""
     assert after["osy-stg"][0]["TFS"] == before["osy-stg"][0]["TFS"]
