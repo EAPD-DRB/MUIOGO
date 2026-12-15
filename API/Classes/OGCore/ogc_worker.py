@@ -99,6 +99,7 @@ class StatusWriter:
             "country_package": None,
             "country_package_version": None,
             "calibration_commit": None,
+            "warm_start": None,
         }
 
     def write(self, stage: str, label: str, ok=None, error=None) -> None:
@@ -272,6 +273,41 @@ def _apply_country_layers(p, country: dict, status: StatusWriter) -> None:
             f"Country Calibration failed for '{pkg_name}': {exc}", 2
         )
     _update_specs(p, calib_dict)
+
+    _enable_country_warm_start(pkg_name, status)
+
+
+def _enable_country_warm_start(pkg_name: str, status: StatusWriter) -> None:
+    """Start the steady-state solve from the country's own saved solution.
+
+    The country's example scripts call ``<pkg>.warm_start.enable()`` before
+    solving; it seeds OG-Core's steady-state starting guess from a solution
+    the country ships. Doing the same here solves the country the way the
+    country itself does. A country without a warm start, or whose warm start
+    fails to switch on, keeps OG-Core's default starting guess. The outcome
+    is recorded in the run's provenance.
+    """
+    try:
+        ws = importlib.import_module(f"{pkg_name}.warm_start")
+    except ModuleNotFoundError as exc:
+        if exc.name != f"{pkg_name}.warm_start":
+            status.provenance["warm_start"] = f"not used: {exc}"
+            return
+        status.provenance["warm_start"] = "none shipped"
+        return
+    except Exception as exc:
+        status.provenance["warm_start"] = f"not used: {exc}"
+        return
+    enable = getattr(ws, "enable", None)
+    if not callable(enable):
+        status.provenance["warm_start"] = "none shipped"
+        return
+    try:
+        active = bool(enable())
+    except Exception as exc:
+        status.provenance["warm_start"] = f"not used: {exc}"
+        return
+    status.provenance["warm_start"] = "on" if active else "no saved solution"
 
 
 def _build_parameters(run_dir: Path, meta: dict, override: dict, status: StatusWriter):
