@@ -10,26 +10,35 @@ from oglink.country import PHL, config_from_dict
 from oglink.framework import ExperimentContext
 
 
-def _health_context():
-    c = replace(PHL, scenario=replace(PHL.scenario, og_start_year=2025),
+def _emissions(path, years, reform_from=None):
+    path.mkdir()
+    pd.DataFrame([['RE1', 'PHL_POW_PP_COAL', 'PM2_5', y, 50 if reform_from and y >= reform_from else 100]
+                  for y in years], columns=['r', 't', 'e', 'y', 'AnnualTechnologyEmission']).to_csv(
+        path / 'AnnualTechnologyEmission.csv', index=False)
+    return str(path)
+
+
+def _health_context(tmp_path, years, reform_from):
+    base = _emissions(tmp_path / 'base', years)
+    reform = _emissions(tmp_path / 'reform', years, reform_from)
+    c = replace(PHL, scenario=replace(PHL.scenario, og_start_year=2025, base_dir=base, reform_dir=reform),
                 gbd_burden_csv=None)
     return ExperimentContext(country=c, og_reform=SimpleNamespace(e=np.ones((20, 80, 7)), E=20))
 
 
-def test_health_uses_og_calendar_window(monkeypatch):
-    ratio = pd.Series([1.0] * 10 + [0.5] * 10, index=range(2015, 2035))
-    monkeypatch.setattr(channels.signals, 'emissions_ratio', lambda *a, **k: ratio)
-    result = channels.health(_health_context(), enable_mortality=False,
+def test_health_uses_og_calendar_window(tmp_path):
+    # history before the OG start year (2025) must not dilute the change: only 2025-2034 counts
+    result = channels.health(_health_context(tmp_path, range(2015, 2035), 2025), enable_mortality=False,
                              morbidity_profile=np.ones(80))
-    assert result['emissions_change'] == pytest.approx(-0.5)
+    coal = result['air_by_sector']['energy_coal']
+    assert coal['emissions_change'] == pytest.approx(-0.5)
+    assert result['air_change'] == pytest.approx(-0.5 * coal['share_pct'] / 100)
     assert result['morbidity_benefit'] > 0
 
 
-def test_health_rejects_missing_og_window(monkeypatch):
-    ratio = pd.Series([1.0] * 10, index=range(2015, 2025))
-    monkeypatch.setattr(channels.signals, 'emissions_ratio', lambda *a, **k: ratio)
-    with pytest.raises(ValueError, match='OG window 2025-2034'):
-        channels.health(_health_context(), enable_mortality=False)
+def test_health_rejects_missing_og_window(tmp_path):
+    with pytest.raises(ValueError, match='OG start year 2025'):
+        channels.health(_health_context(tmp_path, range(2015, 2025), None), enable_mortality=False)
 
 
 def _write_case(path, prod, use, costs):

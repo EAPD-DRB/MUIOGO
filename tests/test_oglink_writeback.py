@@ -76,7 +76,7 @@ def writeback_case(client, monkeypatch, tmp_path):
     countries.write_text(json.dumps({"countries": [{
         "name": "Testland", "un_code": "999", "og_repo": "og-test", "gdp_musd": 1000,
         "og_start_year": 2030, "power_prefix": "GEN", "electricity_fuel": "FINAL",
-        "demand_commodity": "FINAL", "gbd_burden_csv": None, "pm25_dose_response": None}]}))
+        "demand_commodity": "FINAL", "gbd_burden_csv": None}]}))
     return SimpleNamespace(storage=storage, case=case, run=run, countries=countries)
 
 

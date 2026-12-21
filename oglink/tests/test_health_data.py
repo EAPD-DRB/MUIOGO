@@ -25,7 +25,7 @@ COUNTRIES = [
 
 def _config(name, code, repo):
     return country.config_from_dict(dict(
-        name=name, un_code=code, og_repo=repo, power_prefix='TEST_POW',
+        name=name, un_code=code, og_repo=repo, power_prefix='TST_POW',
         gdp_musd=1000, og_start_year=2025))
 
 
@@ -77,7 +77,7 @@ def test_real_country_data_reaches_mortality_and_productivity(name, code, repo, 
         path.mkdir()
         # History is identical. The improvement starts exactly at OG period zero.
         pd.DataFrame([
-            ['RE1', 'TEST_POW', 'PM2_5', y, 50 if side == 'reform' and y >= 2025 else 100]
+            ['RE1', 'TST_POW_PP_COAL', 'PM2_5', y, 50 if side == 'reform' and y >= 2025 else 100]
             for y in range(2015, 2035)
         ], columns=['r', 't', 'e', 'y', 'AnnualTechnologyEmission']).to_csv(
             path / 'AnnualTechnologyEmission.csv', index=False)
@@ -89,9 +89,11 @@ def test_real_country_data_reaches_mortality_and_productivity(name, code, repo, 
     deaths = health_profile.total_deaths_from_gbd(
         c.gbd_burden_csv, name, 2023, key_col='cause_name', key_value='All causes')
     assert not result.get('skipped')
-    assert result['emissions_change'] == pytest.approx(-0.5)
+    coal = result['air_by_sector']['energy_coal']
+    assert coal['emissions_change'] == pytest.approx(-0.5)
+    assert result['air_change'] == pytest.approx(-0.5 * coal['share_pct'] / 100)
     assert ctx.extras['health_shock']['excess_deaths'] == pytest.approx(
-        -0.5 * c.pm25_dose_response * deaths)
+        result['crf_elasticity'] * result['air_change'] * deaths)
     np.testing.assert_array_equal(p.e[0], np.ones((80, 7)))  # phase-in begins without a jump
     assert np.max(p.e[5] - 1.0) > 0
     assert np.isfinite(p.e).all()
@@ -136,3 +138,32 @@ def test_explicit_health_configuration_does_not_scan_defaults(monkeypatch, expli
                                      power_prefix='TEST', gdp_musd=1000, og_start_year=2025,
                                      gbd_burden_csv=explicit))
     assert c.gbd_burden_csv == explicit
+
+
+@pytest.mark.parametrize('phase_in', [3, 8])
+def test_health_phase_in_comes_from_the_linker_setting(phase_in, tmp_path):
+    c = country.config_from_dict(dict(
+        name='Philippines', un_code='608', og_repo='og-phl', power_prefix='TST_POW',
+        gdp_musd=1000, og_start_year=2025, parameters={'health_phase_in_periods': phase_in}))
+    paths = []
+    for side in ('base', 'reform'):
+        path = tmp_path / side
+        path.mkdir()
+        pd.DataFrame([
+            ['RE1', 'TST_POW_PP_COAL', 'PM2_5', y, 50 if side == 'reform' and y >= 2025 else 100]
+            for y in range(2015, 2035)
+        ], columns=['r', 't', 'e', 'y', 'AnnualTechnologyEmission']).to_csv(
+            path / 'AnnualTechnologyEmission.csv', index=False)
+        paths.append(str(path))
+    c.scenario = replace(c.scenario, base_dir=paths[0], reform_dir=paths[1])
+    p = SimpleNamespace(E=20, e=np.ones((30, 80, 7)))
+    ctx = ExperimentContext(country=c, og_reform=p)
+    result = channels.health(ctx)
+    assert result['phase_in_periods'] == phase_in
+    # the mortality shock follows the path until it settles: CLEWS years 2025-2034, plus the build-up
+    shock = ctx.extras['health_shock']
+    assert shock['phase_years'] == (2034 - 2025 + 1) + phase_in - 1
+    assert shock['shape'][0] == 0.0 and shock['shape'][phase_in - 1] == pytest.approx(1.0)
+    full = p.e[phase_in - 1:]                   # zero in the first year, full size in the last
+    assert np.allclose(full, full[0]) and not np.allclose(p.e[phase_in - 2], full[0])
+    np.testing.assert_array_equal(p.e[0], np.ones((80, 7)))

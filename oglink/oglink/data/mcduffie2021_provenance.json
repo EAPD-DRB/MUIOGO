@@ -1,0 +1,25 @@
+{
+  "file": "mcduffie2021_pm25_source_shares.csv",
+  "sha256": "3044d358ebad26de62a143fc6dd6ea132b9bf98b1c08554b57f699e44d305e84",
+  "rows": 425,
+  "citation": "McDuffie, E. E., Martin, R. V., Spadaro, J. V., Burnett, R., Smith, S. J., O'Rourke, P., Hammer, M. S., van Donkelaar, A., Bindle, L., Shah, V., Jaeglé, L., Luo, G., Yu, F., Adeniran, J. A., Lin, J., and Brauer, M. (2021). Source sector and fuel contributions to ambient PM2.5 and attributable mortality across multiple spatial scales. Nature Communications 12, 3594.",
+  "doi": "10.1038/s41467-021-23853-y",
+  "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), per the article's Rights and permissions section",
+  "year_of_estimates": 2017,
+  "source": {
+    "item": "Supplementary Data 1",
+    "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-021-23853-y/MediaObjects/41467_2021_23853_MOESM4_ESM.xlsx",
+    "bytes": 115197,
+    "sha256": "81a563fe2662bb81931efa0bcab204c7818410a80cd3c41f3e65c3b5ab7aed13",
+    "sheet": "GBD-MAPS_Sectors_wFuel_Final_Co",
+    "sheet_states": "Last Updated: March 23, 2021",
+    "downloaded": "2026-12-09"
+  },
+  "changes_from_source": [
+    "Kept, unchanged and in the source's row order: the name, population-weighted PM2.5, the 20 source-sector contribution columns, and total attributable deaths under the GBD2019 and GEMM exposure-response functions.",
+    "Dropped: the 95% confidence bounds on GBD2019 deaths, the disease-specific contributions, and the pre-term birth and low birth weight columns.",
+    "Column headers renamed to short snake_case names; values are the source's one-decimal numbers, and '-' where the source has '-'.",
+    "Added energy_total_pct = energy_coal_pct + energy_noncoal_pct ('-' where the source has no energy shares)."
+  ],
+  "check": "2026-12-09: all 425 rows compared cell by cell with the source sheet; names, order and every kept value identical. Each row with data has sector shares summing to 100 within rounding (99.5 to 100.4). Re-run with tests/test_source_shares_data.py and OGLINK_MCDUFFIE_XLSX set to the downloaded source file."
+}

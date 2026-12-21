@@ -10,6 +10,7 @@ import os
 import types
 
 import numpy as np
+import pytest
 
 from oglink import channels, experiments, report, signals
 from oglink.contract import Concordance
@@ -317,28 +318,26 @@ def test_health_reads_clews():
     assert not np.allclose(np.asarray(ctx.og_reform.e), e0)       # morbidity productivity path moved
 
 
-def test_health_dose_response_multiplier():
+def test_health_deaths_follow_elasticity_and_air_change():
     if not HAVE_CLEWS:
         print("  (skip: CLEWS dirs absent)"); return
-    # M = energy mass share x CRF elasticity scales the power-emissions change to the ambient effect.
-    p1 = channels.health(_ctx(), enable_mortality=True, enable_morbidity=False, total_attributable_deaths=43951.0, emissions_to_deaths_multiplier=1.0)
-    pm = channels.health(_ctx(), enable_mortality=True, enable_morbidity=False, total_attributable_deaths=43951.0, emissions_to_deaths_multiplier=0.082)
-    assert pm["dose_response_M"] == 0.082
-    assert abs(pm["mortality_excess_deaths"] / p1["mortality_excess_deaths"] - 0.082) < 1e-9  # linear in M
-    # default (no arg) uses the calibrated PHL value from the data file, not the naive 1:1
-    dflt = channels.health(_ctx(), enable_mortality=True, enable_morbidity=False, total_attributable_deaths=43951.0)
-    assert dflt["dose_response_M"] == PHL.pm25_dose_response and PHL.pm25_dose_response < 0.2
+    # deaths = total attributable deaths x elasticity x fractional change in the air
+    r = channels.health(_ctx(), enable_mortality=True, enable_morbidity=False, total_attributable_deaths=43951.0)
+    assert r["mortality_excess_deaths"] == pytest.approx(43951.0 * r["crf_elasticity"] * r["air_change"])
+    assert r["crf_elasticity"] == 0.84 and -0.2 < r["air_change"] < 0.2
 
 
 def test_health_skips_when_no_gbd_data(monkeypatch):
     # A fresh clone has no IHME GBD export (it is gitignored). With VALID emissions but no GBD (and no
     # explicit target), health() must SKIP cleanly -- not raise -- so a bare install runs the coupling
     # (energy+investment+carbon) with no health data. (Corrupt/absent emissions are handled earlier, so
-    # we feed a valid emissions ratio to reach the GBD guard.)
+    # we feed a valid air-quality change to reach the GBD guard.)
     import dataclasses
 
-    import pandas as pd
-    monkeypatch.setattr(channels.signals, "emissions_ratio", lambda *a, **k: pd.Series([0.9] * 10, index=range(PHL.scenario.og_start_year, PHL.scenario.og_start_year + 10)))
+    monkeypatch.setattr(channels.air_quality, "for_country", lambda *a, **k: {
+        "air_change": -0.01, "by_year": {2025: -0.01}, "by_sector": {}, "years": [2025, 2034],
+        "too_thin_in_clews": {},
+        "left_out": [], "new_sources_ignored": []})
     c = dataclasses.replace(PHL, gbd_burden_csv=None)
     ctx = ExperimentContext(country=c, concordance=CONCORDANCE, og_reform=_params(), base_tpi=_tpi(1.0))
     e0 = np.asarray(ctx.og_reform.e).copy()
