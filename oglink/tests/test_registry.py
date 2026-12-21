@@ -78,7 +78,8 @@ def test_unregistered_raises_actionable(tmp_path):
     import pytest
     with pytest.raises(registry.ModelNotInstalledError) as e:
         registry.lookup("og-xxx", path=_write(tmp_path))
-    assert "No OG model registered" in str(e.value) and "og-xxx" in str(e.value)
+    assert "No OG model installed" in str(e.value) and "og-xxx" in str(e.value)
+    assert "MUIOGO's OG page" in str(e.value)
 
 
 def test_absent_interpreter_raises(tmp_path):
@@ -87,3 +88,15 @@ def test_absent_interpreter_raises(tmp_path):
     with pytest.raises(registry.ModelNotInstalledError) as e:
         registry.lookup("og-phl", path=bad)
     assert "not found at" in str(e.value)
+
+
+def test_baseline_run_meta_reads_a_muiogo_run_folder(tmp_path):
+    import json
+    assert registry.baseline_run_meta(str(tmp_path)) is None          # e.g. a country's OUTPUT_BASELINE
+    (tmp_path / "run_meta.json").write_text(json.dumps({
+        "run_type": "baseline", "status": "completed",
+        "country": {"package_name": "ogphl", "commit_sha": "abc123"}}))
+    assert registry.baseline_run_meta(str(tmp_path)) == {
+        "package": "ogphl", "commit": "abc123", "run_type": "baseline", "status": "completed"}
+    (tmp_path / "run_meta.json").write_text("not json")
+    assert registry.baseline_run_meta(str(tmp_path)) is None

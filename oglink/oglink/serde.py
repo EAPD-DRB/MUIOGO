@@ -99,6 +99,27 @@ def save_demographics_npz(path, demog_spec, pop_aux) -> None:
     np.savez(path, **out)
 
 
+def save_health_rates_npz(path, rates) -> None:
+    """Persist the raw demographic rates the health channel needs (``oglink._demog.health_rates``) for a
+    baseline loaded from a saved run. Numeric arrays only (loaded with allow_pickle=False)."""
+    out = {}
+    for k, v in rates.items():
+        arr = np.asarray(v)
+        if arr.dtype == object:
+            raise TypeError(f"save_health_rates_npz: '{k}' is object-dtype; rates must be numeric arrays.")
+        out[k] = arr
+    np.savez(path, **out)
+
+
+def load_health_rates_npz(path):
+    """The health channel's raw rates saved by ``save_health_rates_npz``, or ``None`` when the file is
+    absent (the download failed, so the mortality shock skips)."""
+    if not os.path.exists(path):
+        return None
+    with np.load(path, allow_pickle=False) as z:
+        return {k: z[k].copy() for k in z.files}
+
+
 def load_demographics_npz(path):
     """Load persisted baseline demographics (runner-side, OG env). Returns:
       * ``None`` when the file is ABSENT -- an older baseline solved before persistence; the caller then

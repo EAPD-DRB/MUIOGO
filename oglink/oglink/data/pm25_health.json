@@ -1,7 +1,7 @@
 {
   "_doc": "Country-agnostic emissions->deaths dose-response for the health channel. See docs/design/emissions-to-health-dose-response.md.",
-  "_method": "deaths_change = total_ambient_pm25_deaths[country] (the country's GBD export) * M[country] * emissions_change_fraction (CLEWS sector delta); M = energy_mass_share * crf_elasticity",
-  "_full_table": "oglink/data/mcduffie2021_pm25_source_shares.csv -- verbatim mirror of McDuffie Supp Data 1 (regions + 204 countries + sub-national); energy_total_pct = energy_coal + energy_noncoal. Use it to add any future country.",
+  "_method": "Since 2026-12 the health channel reads only crf_elasticity from here: deaths_change = total_ambient_pm25_deaths (GBD export) * crf_elasticity * air_change, where air_change sums each source's share of the air x its CLEWS emissions change (oglink/air_quality.py). energy_share_pct and multiplier_M are kept as the record of the earlier lumped method (M = energy share x elasticity).",
+  "_full_table": "oglink/data/mcduffie2021_pm25_source_shares.csv -- McDuffie Supp Data 1 (regions + 204 countries + sub-national), every kept value unchanged; what was kept and dropped is in mcduffie2021_provenance.json. energy_total_pct = energy_coal + energy_noncoal. Use it to add any future country.",
   "_sources": {
     "energy_mass_share": "McDuffie et al. 2021, Nature Communications 12:3594 (s41467-021-23853-y), Supplementary Data 1 (2017): per-country % of population-weighted PM2.5 MASS from the energy/power sector = 'Energy Coal' + 'Energy NonCoal'. CC-BY.",
     "crf_elasticity": "GBD MR-BRT/IER + GEMM (Burnett et al. 2018, PNAS 115(38):9592); concave, dln(deaths)/dln(conc) ~0.78-0.86 over 15-40 ug/m3 (declining with exposure)",

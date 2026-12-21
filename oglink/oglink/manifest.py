@@ -31,7 +31,8 @@ def _json_default(o):
 
 
 def write_run_manifest(out_dir, experiment, country, ctx, clews_run=None, og_model=None,
-                       baseline_dir=None, gbd_csv=None, filename="oglink_manifest.json") -> str:
+                       baseline_dir=None, gbd_csv=None, filename="oglink_manifest.json", versions=None,
+                       link_parameters=None) -> str:
     """Write ``<out_dir>/<filename>`` describing this run; return its path.
 
     ``experiment`` is the experiment FUNCTION (or its name); its description is the docstring's
@@ -45,6 +46,15 @@ def write_run_manifest(out_dir, experiment, country, ctx, clews_run=None, og_mod
     viewer) can resolve EVERY input from the manifest alone -- no external flags. Both optional and
     additive: absent -> the key is null and readers fall back to discovery, so this never breaks an
     existing manifest consumer.
+
+    ``versions`` (from ``oglink.provenance.run_versions``) records which code produced the run, read
+    live: the linker's commit, what the OG model's interpreter imported, its checkout's commit, and the
+    OG-Core version the baseline was solved with, plus plain warnings for mismatches. Optional and
+    additive like the two above.
+
+    ``link_parameters`` (``LinkParameters.record()``) records the linker settings the run used, the layer
+    that set each (defaults, countries entry, or the run's parameters file), and how the PM2.5 source
+    shares were built. Optional.
     """
     import dataclasses
     import inspect
@@ -65,6 +75,7 @@ def write_run_manifest(out_dir, experiment, country, ctx, clews_run=None, og_mod
         # (separate dir) and the GBD burden CSV. Recorded so `--coupled-run <dir>` resolves them.
         "baseline_dir": baseline_dir,
         "gbd_csv": gbd_csv,
+        "link_parameters": link_parameters,
         # the per-run energy-port concordance the OG runner discovered (None / ports None -> the country
         # could not be coupled on energy, so the energy channels skipped)
         "concordance": dataclasses.asdict(con) if dataclasses.is_dataclass(con) else None,
@@ -72,6 +83,7 @@ def write_run_manifest(out_dir, experiment, country, ctx, clews_run=None, og_mod
                      if not pr.get("provenance_only")],   # e.g. the energy_price_source record
         "clews_run": clews_run,
         "og_model": og_model or {"ogcore_version": _ogcore_version()},
+        "versions": versions,
         "timestamp": datetime.now(UTC).isoformat(),
         "provenance": ctx.provenance,
     }

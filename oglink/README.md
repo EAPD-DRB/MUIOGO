@@ -20,7 +20,11 @@ appears without extra steps.
 - **From MUIOGO:** a case with `<case>/oglink/hook.json` runs the linker after each CLEWS solve and
   records the OG result with the case.
 - **By hand**, from this folder with MUIOGO's Python:
-  `python -m oglink run coupled --country phl --clews-base <base csv dir> --clews-reform <reform csv dir> --out <dir>`
+  `python -m oglink run coupled --country phl --clews-base <base csv dir> --clews-reform <reform csv dir> --out <dir>`.
+  Add `--og-baseline <folder>` to start from a solved OG baseline (a country example's
+  `OUTPUT_BASELINE`, or a MUIOGO OG run), so the OG model is used exactly as its owner built it;
+  without it the linker builds a baseline from the country's files. The linker's adjustable settings
+  and how to change them are described in `DATA.md`.
 
 ## Apply demand feedback to CLEWS
 
@@ -72,5 +76,6 @@ for linker tests and `.venv/bin/python -m pytest tests/test_oglink_writeback.py`
 integration. The integration tests use temporary cases and stub the optimizer. Their matrix
 check runs `glpsol --check` only and skips when GLPK is unavailable.
 
-This package came from the research repository ogclews-link (branch `experiment/v18-gold-coupled`,
-commit `ee92c9b`). New work on the linker happens here.
+The linker is developed in [ogclews-link](https://github.com/marcelolafleur/ogclews-link) and
+released into this folder with that repository's `scripts/sync_to_muiogo.py`; `SYNCED_FROM` names the
+commit. Change the linker there, not here, so the two copies stay identical.

@@ -1,0 +1,4 @@
+# Published datasets inside the linker, checked against recorded fingerprints: never convert
+# their line endings (the McDuffie table was published with Windows line endings).
+oglink/oglink/data/mcduffie2021_pm25_source_shares.csv -text
+oglink/IHME-GBD_2023_DATA/*.csv -text

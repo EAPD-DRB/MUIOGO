@@ -36,7 +36,7 @@ _MAX_MAG = 1e6
 
 
 def calibrate_shock_scale(target, pop_dist, fert, mort, infmort, imm, profile, phase_years,
-                          total_deaths_fn=total_deaths):
+                          total_deaths_fn=total_deaths, *, shape=None, reference=None):
     """Solve the additive age-profile shock scale that hits a SIGNED year-``phase_years``
     excess-deaths target. ``target > 0`` adds deaths (positive scale); ``target < 0`` saves lives
     (negative scale); ``target == 0`` is a no-op. Returns ``(shock_scale, shocked_mortality_path)``.
@@ -47,28 +47,41 @@ def calibrate_shock_scale(target, pop_dist, fert, mort, infmort, imm, profile, p
     (so ``mort`` has ``phase_years + 1`` rows). The target is the realized excess at the LAST model
     year (row ``phase_years``); deaths are iterated over ``phase_years + 1`` years so the unshocked
     pre-period contributes identically to the baseline and shocked paths and cancels out of the
-    marginal."""
+    marginal.
+
+    ``shape`` (length ``phase_years``) replaces the linear ramp with any time path: model year ``k``
+    (row ``k + 1``) is shocked by ``scale * profile * shape[k]``. ``reference`` is the model year whose
+    realized excess deaths must equal ``target`` (default: the last). The health channel's year-by-year
+    path uses both: the shape is its lagged burden path, matched where the effect is largest."""
     from scipy.optimize import brentq
 
+    ny = phase_years
+    if shape is None:
+        shape = [(k + 1) / ny for k in range(ny)]           # the linear ramp: 1/ny ... 1
+    shape = np.asarray(shape, dtype=float)
+    if shape.shape != (ny,) or not np.all(np.isfinite(shape)):
+        raise ValueError(f"disease_pop: shape must hold {ny} finite values, one per model year")
+    ref_row = (ny - 1 if reference is None else int(reference)) + 1
+    if not 1 <= ref_row <= ny:
+        raise ValueError(f"disease_pop: reference year {reference} is outside the {ny} model years")
     profile = np.asarray(profile, dtype=float)
     if profile.ndim != 1 or np.any(profile < 0) or not np.all(np.isfinite(profile)):
         raise ValueError("disease_pop: profile must be a finite, nonnegative 1-D age shape "
                          "(a negative h(s) would let the shock add deaths where it should remove them).")
-    ny = phase_years
     nyears = ny + 1                                   # 1 pre-period row + ny model-year rows
-    base_d = total_deaths_fn(pop_dist, fert, mort, infmort, imm, num_years=nyears)[ny].sum()
+    base_d = total_deaths_fn(pop_dist, fert, mort, infmort, imm, num_years=nyears)[ref_row].sum()
 
     def shock_path(scale):
         alt = mort.copy()
         # row 0 = pre-period (start_year-1): left UNSHOCKED -- you can't shock history. The ramp lands
         # on the ny model-year rows 1..ny, reaching full strength at the last model year.
         for t in range(1, nyears):
-            alt[t, :] = np.clip(mort[t, :] + scale * profile * (t / ny), 0.0, 1.0)
+            alt[t, :] = np.clip(mort[t, :] + scale * profile * shape[t - 1], 0.0, 1.0)
         return alt
 
-    def gap(scale):  # realized year-ny (last MODEL year) excess deaths minus the target (root at gap == 0)
+    def gap(scale):  # realized excess deaths in the reference year minus the target (root at gap == 0)
         d = total_deaths_fn(pop_dist, fert, shock_path(scale), infmort, imm, num_years=nyears)
-        return d[ny].sum() - base_d - target
+        return d[ref_row].sum() - base_d - target
 
     if target == 0:
         return 0.0, shock_path(0.0)
@@ -102,7 +115,8 @@ def calibrate_shock_scale(target, pop_dist, fert, mort, infmort, imm, profile, p
         f"(max ~= {best_excess:+,.0f}); the age shape cannot reach it even fully saturated.")
 
 
-def disease_pop(p, aux, excess_deaths, profile, phase_years=5, *, un_country_code):
+def disease_pop(p, aux, excess_deaths, profile, phase_years=5, *, un_country_code, shape=None,
+                reference=None):
     """Recompute the population under a (signed) excess-deaths age-profile mortality shock.
 
     ``aux`` is the stashed baseline demographic dict (pop_dist, fert_rates, mort_rates, infmort_rates,
@@ -143,7 +157,8 @@ def disease_pop(p, aux, excess_deaths, profile, phase_years=5, *, un_country_cod
         h = np.interp(np.linspace(0, 1, nage), np.linspace(0, 1, h.shape[0]), h)
 
     scale, alt_mort = calibrate_shock_scale(
-        float(excess_deaths), pop_dist, fert, mort, infmort, imm, h, ny, total_deaths)
+        float(excess_deaths), pop_dist, fert, mort, infmort, imm, h, ny, total_deaths,
+        shape=shape, reference=reference)
 
     # ogcore convention: initial_data_year = start_year - 1 (the pre-period row), final_data_year =
     # start_year + ny - 1 -> T0 = ny + 1 = the leading pre-period row plus the ny model years. Seed the

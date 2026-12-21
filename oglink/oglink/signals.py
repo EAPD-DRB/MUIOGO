@@ -40,7 +40,6 @@ __all__ = [
     "og_consumption_good",
     "og_interest_rate",
     "og_sector_output",
-    "pm25_dose_response",
     "power_capex_increment",
     "public_capex_pct_gdp",
     "read_clews_long",
@@ -497,19 +496,6 @@ def public_capex_pct_gdp(base_dir, reform_dir, country, *, og_start_year, T, sca
     if smooth_years > 1:
         pct_gdp = pct_gdp.rolling(smooth_years, center=True, min_periods=1).mean()
     return _align_finite(pct_gdp, og_start_year, T)
-
-
-def pm25_dose_response(country, *, override=None) -> float:
-    """The emissions->deaths multiplier M (energy mass share x CRF elasticity; PHL ~0.082). Precedence:
-    override > country.pm25_dose_response > 1.0 (the naive 1:1, with a loud guardrail -- power is only
-    ~10% of ambient PM2.5, so 1.0 overstates the health effect ~12x)."""
-    M = override if override is not None else getattr(country, "pm25_dose_response", None)
-    if M is None:
-        print(f"[guardrail] health: no calibrated emissions->deaths dose-response (M) for "
-              f"{getattr(country, 'name', 'country')}; using M=1.0 (naive 1:1, overstates the effect). "
-              "Add a row to oglink/data/pm25_health.json.")
-        return 1.0
-    return float(M)
 
 
 _MARGINAL_CONSTRAINT = "EBb4_EnergyBalanceEachYear4_ICR"  # OSeMOSYS annual commodity balance

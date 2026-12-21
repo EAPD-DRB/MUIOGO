@@ -238,8 +238,8 @@ def carbon(ctx, solve):
 
 
 def health(ctx, solve):
-    """CLEWS PM2.5 emissions change -> calibrated per-country dose-response (M; PHL ~0.08, not 1:1)
-    -> OG mortality/morbidity."""
+    """Cleaner or dirtier air from CLEWS PM2.5 emissions, source by source, -> deaths and illness by
+    year -> OG population and effective labour."""
     channels.health(ctx)
     solve(ctx)
 

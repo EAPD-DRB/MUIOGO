@@ -76,23 +76,11 @@ def baseline_pop(p, un_country_code, download_path):
     module stays numpy-only at import time."""
     from ogcore import demographics
 
-    os.makedirs(download_path, exist_ok=True)
     s0, s1 = p.start_year - 1, p.start_year + 1
-    pop_dist = demographics.get_pop(
-        p.E, p.S, 0, 99, country_id=un_country_code,
-        start_year=s0, end_year=s1, download_path=download_path)
-    pre_pop_dist = pop_dist[:1, :].copy()   # leading (pre-period) row -- contract only; see docstring
-    fert_rates = demographics.get_fert(
-        p.E + p.S, 0, 99, country_id=un_country_code,
-        start_year=s0, end_year=s1, graph=False, download_path=download_path)
-    mort_rates, infmort_rates = demographics.get_mort(
-        p.E + p.S, 0, 99, country_id=un_country_code,
-        start_year=s0, end_year=s1, graph=False, download_path=download_path)
-    imm_rates = demographics.get_imm_rates(
-        p.E + p.S, 0, 99, country_id=un_country_code, fert_rates=fert_rates,
-        mort_rates=mort_rates, infmort_rates=infmort_rates, pop_dist=pop_dist,
-        start_year=s0, end_year=s1, graph=False, download_path=download_path)
-
+    aux = health_rates(p, un_country_code, download_path)
+    pop_dist, pre_pop_dist = aux["pop_dist"], aux["pre_pop_dist"]
+    fert_rates, mort_rates = aux["fert_rates"], aux["mort_rates"]
+    infmort_rates, imm_rates = aux["infmort_rates"], aux["imm_rates"]
     deaths = total_deaths(pop_dist, fert_rates, mort_rates, infmort_rates, imm_rates, num_years=200)
     # Mirror the country model's OWN canonical call EXACTLY (ogcore convention): pass ONLY the model
     # dimensions + country_id + the start_year-1 .. start_year+1 window, and let ogcore fetch + infer
@@ -113,3 +101,35 @@ def baseline_pop(p, un_country_code, download_path):
         income_percentiles=np.asarray(p.lambdas, dtype=float).flatten(),
         GraphDiag=False, download_path=download_path)
     return (pop_dict, pop_dist, pre_pop_dist, fert_rates, mort_rates, infmort_rates, imm_rates, deaths)
+
+
+def health_rates(p, un_country_code, download_path):
+    """The raw demographic rates the health channel's mortality shock needs -- population, fertility,
+    mortality, infant mortality and migration over ogcore's ``start_year - 1 .. start_year + 1`` window --
+    WITHOUT building or touching the model's population. ``oglink.health_pop.disease_pop`` uses them only
+    to compute the shock's clean mortality marginal (shocked minus unshocked, same construction), which is
+    then added onto the model's own population. So a baseline keeps its calibrated demographics (the
+    country's data window, ``fixper``, income-group gradients) and the health channel still works.
+    Returns the ``_pop_aux`` dict: pop_dist, pre_pop_dist, fert_rates, mort_rates, infmort_rates,
+    imm_rates."""
+    from ogcore import demographics
+
+    os.makedirs(download_path, exist_ok=True)
+    s0, s1 = p.start_year - 1, p.start_year + 1
+    pop_dist = demographics.get_pop(
+        p.E, p.S, 0, 99, country_id=un_country_code,
+        start_year=s0, end_year=s1, download_path=download_path)
+    pre_pop_dist = pop_dist[:1, :].copy()   # leading (pre-period) row -- contract only; see docstring
+    fert_rates = demographics.get_fert(
+        p.E + p.S, 0, 99, country_id=un_country_code,
+        start_year=s0, end_year=s1, graph=False, download_path=download_path)
+    mort_rates, infmort_rates = demographics.get_mort(
+        p.E + p.S, 0, 99, country_id=un_country_code,
+        start_year=s0, end_year=s1, graph=False, download_path=download_path)
+    imm_rates = demographics.get_imm_rates(
+        p.E + p.S, 0, 99, country_id=un_country_code, fert_rates=fert_rates,
+        mort_rates=mort_rates, infmort_rates=infmort_rates, pop_dist=pop_dist,
+        start_year=s0, end_year=s1, graph=False, download_path=download_path)
+
+    return {"pop_dist": pop_dist, "pre_pop_dist": pre_pop_dist, "fert_rates": fert_rates,
+            "mort_rates": mort_rates, "infmort_rates": infmort_rates, "imm_rates": imm_rates}

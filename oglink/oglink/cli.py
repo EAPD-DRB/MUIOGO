@@ -33,12 +33,23 @@ def main(argv=None):
     rp.add_argument("--rebuild-baseline", action="store_true",
                     help="force a fresh baseline solve, ignoring any cached one (e.g. to pick up newer "
                          "UN demographics or a re-baked calibration)")
+    rp.add_argument("--no-warm-start", action="store_true",
+                    help="do not switch on the country's own warm start for the reform solve (on by default)")
+    rp.add_argument("--og-baseline", default=None,
+                    help="a SOLVED OG baseline run folder (model_params.pkl, SS/, TPI/), e.g. a country "
+                         "example's OUTPUT_BASELINE or a MUIOGO OG run: the coupled run uses that model as "
+                         "is. Without it, a baseline is built from the country's files (fallback).")
+    rp.add_argument("--params", default=None,
+                    help="this run's linker settings file: a JSON object holding only the settings it "
+                         "changes (see oglink/data/oglink_default_parameters.json). Default: "
+                         "oglinkParams.json in the --clews-run folder, if present")
     rp.add_argument("--clews-base", default=None,
                     help="CLEWS baseline scenario dir (overrides $OGLINK_CLEWS_BASE / the MUIOGO-install "
                          "resolution); e.g. <MUIOGO>/WebAPP/DataStorage/<case>/res/<run>/csv")
     rp.add_argument("--clews-reform", default=None, help="CLEWS reform scenario dir (the reform side)")
     rp.add_argument("--clews-run", default=None,
-                    help="CLEWS/MUIOGO run dir recorded in the manifest for provenance")
+                    help="CLEWS/MUIOGO run dir: recorded in the manifest, and where the run's linker "
+                         "settings file (oglinkParams.json) is looked for")
 
     import os as _os
     wb = sub.add_parser("writeback", help="apply identified OG demand feedback through MUIOGO")
@@ -158,7 +169,18 @@ def main(argv=None):
                                   config_file=args.countries)
         print(f"Country: {country.name} (un {country.un_code}, OG model {country.og_repo})")
         cfg = runtime.RunnerConfig(num_workers=args.workers, show_progress=not args.no_progress,
-                                   rebuild=args.rebuild_baseline)
+                                   rebuild=args.rebuild_baseline, og_baseline_run=args.og_baseline,
+                                   warm_start=not args.no_warm_start)
+        if args.og_baseline:            # fail fast, before any subprocess: is it a solved baseline run?
+            missing = [f for f in ("model_params.pkl", os.path.join("SS", "SS_vars.pkl"))
+                       if not os.path.exists(os.path.join(args.og_baseline, f))]
+            if missing:
+                raise SystemExit(f"--og-baseline {args.og_baseline} is not a solved OG baseline run: missing "
+                                 f"{', '.join(missing)}. Point it at a folder OG-Core's runner wrote.")
+            print(f"OG baseline: the solved run {os.path.abspath(args.og_baseline)} (used as is)")
+        else:
+            print("OG baseline: built from the country's files (fallback; pass --og-baseline to use a "
+                  "solved run as is)")
         # CLEWS scenario source: CLI flag > env / MUIOGO-install resolution (country.clews_scenario_dir)
         if args.clews_base:
             country.scenario.base_dir = args.clews_base
@@ -177,7 +199,84 @@ def main(argv=None):
         if getattr(country, "gbd_burden_csv", None) is None:
             print("health data: no GBD export on disk -> the health channel will SKIP this run "
                   "(everything else proceeds). To enable it, download the extract per DATA.md.")
+        # The linker's settings: defaults < the country's entry < this run's parameters file. Checked now,
+        # before any solve, and attached to the country so every channel reads the same values.
+        from . import parameters as _parameters
+        params_file = _parameters.run_file_for(args.params, args.clews_run)
+        try:
+            link_params = _parameters.resolve(country, run_file=params_file)
+        except (OSError, TypeError, ValueError) as e:
+            raise SystemExit(f"linker settings: {e}") from e
+        country.link_parameters = link_params
+        changed = link_params.changed()
+        print("Linker settings: defaults" + "".join(
+            f"; {'countries entry' if layer == 'country' else params_file} changes {', '.join(names)}"
+            for layer, names in changed.items()))
+        shares = link_params.shares
+        if shares is None:
+            print(f"PM2.5 source shares: none for {country.name} (no row in the bundled table); set "
+                  "pm25_shares_area or pm25_source_shares")
+        else:
+            for step in shares.steps:
+                scaled = step.get("others_scaled_by")
+                print(f"PM2.5 source shares: {step['layer']} -- {step['how']}"
+                      + (f" ({step['source']})" if "source" in step else "")
+                      + (f", other sectors scaled by {scaled:.3f}" if isinstance(scaled, float) else ""))
+            print(f"PM2.5 source shares: {shares.not_attributed(country.scenario.og_start_year):.1f}% "
+                  "not attributed to any listed source")
+        # The health channel's outdoor-air change, computed now so a technology no rule assigns, or a
+        # missing elasticity, stops the run before the solve rather than after it.
+        import inspect as _inspect
+        try:
+            uses_health = "channels.health(" in _inspect.getsource(exp)
+        except (OSError, TypeError):
+            uses_health = False
+        if uses_health and len(pre) == 2 and country.gbd_burden_csv and shares is not None:
+            from . import air_quality
+            try:
+                air = air_quality.for_country(country)
+                elasticity = air_quality.crf_elasticity(country)
+            except ValueError as e:
+                raise SystemExit(f"health inputs: {e}") from e
+            if elasticity is None:
+                raise SystemExit(f"health inputs: no PM2.5 deaths elasticity for {country.name}; set "
+                                 "pm25_crf_elasticity (see oglink/data/oglink_default_parameters.json)")
+            y0, y1 = air["years"]
+            print(f"Outdoor PM2.5, reform vs base, {y0}-{y1}: {100 * air['air_change']:+.2f}% "
+                  f"(deaths elasticity {elasticity:g})")
+            for s, v in sorted(air["by_sector"].items(), key=lambda kv: kv[1]["contribution"]):
+                if v["modelled_by_clews"] and abs(v["contribution"]) >= 5e-5:
+                    print(f"  {s:20} {v['share_pct']:5.1f}% of the air x {100 * v['emissions_change']:+6.1f}% "
+                          f"emissions = {100 * v['contribution']:+.2f} points")
+            by = air["by_year"]
+            marks = [y for y in sorted(by) if y % 10 == 0 and y > y0] + [max(by)]
+            print("  year by year (used by the health effect): "
+                  + ", ".join(f"{y} {100 * by[y]:+.2f}%" for y in dict.fromkeys(marks)))
+            if air["shares_follow_clews"]:
+                print(f"  shares moved with CLEWS's baseline emissions from {air['shares_anchor_year']}")
+                for s, g in air["large_moves"].items():
+                    print(f"  check: CLEWS's baseline moves {s} x{g['growth_first_year']:.2f} by {y0} and "
+                          f"x{g['growth_last_year']:.2f} by {y1} -- a calibration artifact? "
+                          "(pm25_shares_follow_clews: false keeps the shares fixed)")
+            if air["too_thin_in_clews"]:
+                print("  counted as unchanged (too little of CLEWS's PM2.5 to judge): "
+                      + ", ".join(f"{s} ({v:.2f}%)" for s, v in air["too_thin_in_clews"].items()))
         entry = registry.lookup(country)    # OG-model provenance for the manifest (and fail-fast)
+        print(f"OG model: {entry.package}, run with {entry.env_python}\n  from {entry.source}")
+        if args.og_baseline:                # the solved run says which model it is: check it matches
+            meta = registry.baseline_run_meta(args.og_baseline)
+            if meta:
+                if meta["run_type"] == "reform":
+                    raise SystemExit(f"--og-baseline {args.og_baseline} is a REFORM run; point it at the "
+                                     "baseline run it was solved against")
+                if meta["package"] and meta["package"] != entry.package:
+                    raise SystemExit(f"--og-baseline {args.og_baseline} was solved with {meta['package']}, "
+                                     f"but {country.name} uses {entry.package}")
+                from .provenance import git_state
+                live = git_state(registry.package_source_dir(entry))
+                if meta["commit"] and live and live["commit"] != meta["commit"]:
+                    print(f"  note: the baseline was solved with {entry.package} at {meta['commit'][:8]}; "
+                          f"the installed model is now at {live['commit'][:8]}")
         # FAIL-FAST, not warn-then-burn: an experiment that unconditionally sources the energy price
         # (its source calls _auto_price_ratio) needs a LEVELIZED 'auto' source in BOTH scenario dirs --
         # the cost-of-electricity workbook, OR the LCOE inputs (a busbar code + the production/use/cost
@@ -210,7 +309,8 @@ def main(argv=None):
                     "LCOE CSVs; set busbar_electricity for the country. (The EBb4 marginal is NOT an 'auto' "
                     "source -- it is a degenerate short-run price, opt-in via kind='marginal' only.)")
         og_model = {"repo": entry.key, "package": entry.package, "version": entry.version,
-                    "env_python": entry.env_python}
+                    "env_python": entry.env_python,
+                    "baseline_run": os.path.abspath(args.og_baseline) if args.og_baseline else None}
         ctx = framework.run(
             exp, country,
             export_baseline=partial(runtime.export_baseline, cfg=cfg),
@@ -232,9 +332,17 @@ def main(argv=None):
             written = clews_io.write_all(ctx, os.path.join(args.out, args.experiment, "clews_inputs"))
             print("Wrote CLEWS inputs:", written)
         baseline_dir = runtime._cache_dir(args.out, entry, country, cfg)  # OG baseline cache this run used
+        from .provenance import run_versions
+        versions = run_versions(entry, baseline_dir)   # read live: linker, OG env, checkout, baseline
+        og_model["version"] = (versions.get("og_model_checkout") or {}).get("commit")
+        og_model["register_version"] = entry.version
+        for w in versions["warnings"]:
+            print("version note:", w)
         manifest = write_run_manifest(os.path.join(args.out, args.experiment), exp, country, ctx,
                                       clews_run=args.clews_run, og_model=og_model,
-                                      baseline_dir=baseline_dir, gbd_csv=country.gbd_burden_csv)
+                                      baseline_dir=baseline_dir, gbd_csv=country.gbd_burden_csv,
+                                      versions=versions,
+                                      link_parameters=link_params.record())
         print("Wrote run manifest:", manifest)
         return
 

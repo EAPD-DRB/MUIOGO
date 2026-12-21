@@ -33,6 +33,21 @@ class RunnerConfig:
     registry_path: str | None = None
     rebuild: bool = False            # force a fresh baseline solve, ignoring any cached one (e.g. to pick
                                      # up newer UN demographics or a re-baked calibration)
+    warm_start: bool = True              # switch on the country's own warm start for reform solves
+    og_baseline_run: str | None = None   # a SOLVED baseline run folder (model_params.pkl + SS/ + TPI/) to
+                                         # couple to as is; None -> the fallback builds one from the
+                                         # country's files
+
+
+def og_env():
+    """The environment every OG-side process gets: this folder's source on PYTHONPATH so the OG model's
+    interpreter can import ``oglink.og_runner``, unbuffered UTF-8 output. Shared by the solves and the
+    version probe (``oglink.provenance``) so the probe sees exactly what a solve imports."""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = _LINK_ROOT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"      # make the CHILD emit UTF-8 (else Windows encodes stdout as cp1252)
+    return env
 
 
 def _run(entry, args, label, log_path=None):
@@ -41,10 +56,7 @@ def _run(entry, args, label, log_path=None):
     always leaves a durable trail to trace back what happened (the old capture-then-dump lost everything
     on a SIGKILL). ``PYTHONUNBUFFERED`` keeps the last lines from being swallowed by buffering on a kill.
     Raises (naming the log) on a non-zero exit; ``oglink.solve_log`` distills the log into a verdict."""
-    env = dict(os.environ)
-    env["PYTHONPATH"] = _LINK_ROOT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    env["PYTHONUNBUFFERED"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"      # make the CHILD emit UTF-8 (else Windows encodes stdout as cp1252)
+    env = og_env()
     if log_path:
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
     logf = open(log_path, "w", encoding="utf-8") if log_path else None
@@ -99,11 +111,31 @@ def _cache_current(cache, params_npz):
     return int(meta.get("schema_version", 0)) >= serde.BASELINE_META_SCHEMA and "concordance" in meta
 
 
+def _load_saved_baseline(entry, cfg, out_root):
+    """Couple to a SOLVED baseline run as is: the OG side exports its saved parameters and results (no
+    rebuild, no solve) into a cache folder keyed by the run's path. Re-exported every run -- it is cheap,
+    and so a changed or re-solved baseline can never be served stale."""
+    import hashlib
+    run = os.path.abspath(cfg.og_baseline_run)
+    tag = f"{entry.key}-run-{hashlib.sha256(run.encode()).hexdigest()[:10]}" + ("-ss" if cfg.ss else "")
+    cache = os.path.join(out_root, "_og_baseline_cache", tag)
+    os.makedirs(cache, exist_ok=True)
+    args = ["load-baseline", "--run-dir", run, "--og-package", entry.package, "--out-dir", cache]
+    if cfg.ss:
+        args.append("--ss")
+    _run(entry, args, "load-baseline", log_path=os.path.join(cache, "load.log"))
+    og, base_tpi, baseline_arrays = serde.load_baseline_bundle(os.path.join(cache, "baseline_params.npz"),
+                                                               os.path.join(cache, "baseline_solution.npz"))
+    return og, base_tpi, cache, baseline_arrays
+
+
 def export_baseline(country, out_root="./oglink_runs", cfg: RunnerConfig | None = None):
     """Ensure a solved baseline exists for ``country`` (subprocess the OG runner if not cached), then load
     its exported params + solution. Returns (OGParams template, base_tpi, baseline_dir, baseline_arrays)."""
     cfg = cfg or RunnerConfig()
     entry = registry.lookup(country, path=cfg.registry_path)         # fail-fast before any subprocess
+    if cfg.og_baseline_run:
+        return _load_saved_baseline(entry, cfg, out_root)
     cache = _cache_dir(out_root, entry, country, cfg)
     params_npz = os.path.join(cache, "baseline_params.npz")
     solution_npz = os.path.join(cache, "baseline_solution.npz")
@@ -124,6 +156,15 @@ def export_baseline(country, out_root="./oglink_runs", cfg: RunnerConfig | None 
     return og, base_tpi, cache, baseline_arrays
 
 
+def _baseline_source_run(base_dir):
+    """The solved run a loaded baseline came from (``baseline_meta.json``'s ``source_run``), or None."""
+    try:
+        with open(os.path.join(base_dir, "baseline_meta.json"), encoding="utf-8-sig") as f:
+            return json.load(f).get("source_run")
+    except (OSError, ValueError):
+        return None
+
+
 def solve_reform(og_reform, baseline_arrays, health_shock, base_dir, reform_dir, country,
                  cfg: RunnerConfig | None = None):
     """Serialize the channels' parameter overrides (+ a health shock if any), subprocess the OG runner to
@@ -140,6 +181,11 @@ def solve_reform(og_reform, baseline_arrays, health_shock, base_dir, reform_dir,
             "--og-start-year", str(country.scenario.og_start_year)]
     if entry.calibration:               # MUST match export-baseline's calibration (fresh rebuild)
         args += ["--calibration", entry.calibration]
+    if not cfg.warm_start:
+        args.append("--no-warm-start")
+    source_run = _baseline_source_run(base_dir)
+    if source_run:                      # the baseline was loaded from a solved run: start from its model
+        args += ["--baseline-run", source_run]
     if health_shock is not None:
         hpath = os.path.join(reform_dir, "health.json")
         serde.write_health_json(health_shock, hpath)
