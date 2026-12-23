@@ -1,5 +1,6 @@
 import { CURRENCY, UNITDEFINITION } from './Const.Class.js';
 import { Message } from "./Message.Class.js";
+import { SortableList } from "./SortableList.Class.js";
 
 export const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g,
     ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -669,7 +670,7 @@ export class Html {
             }        
         });
         $("#osy-scOrder").html(sortableList);
-        $("#osy-scOrder").jqxSortable();
+        SortableList.connect(["#osy-scOrder"]);
     }
 
     static renderUnitRules(rules, unitsDef) {
@@ -695,14 +696,7 @@ export class Html {
             });
 
             $("#osy-unitRuleSort1").html(sortableList1);
-            $("#osy-unitRuleSort1").jqxSortable();
-
             $("#osy-unitRuleSort2").html(sortableList2);
-            $("#osy-unitRuleSort2").jqxSortable();
-            $("#osy-unitRuleSort1, #osy-unitRuleSort2").jqxSortable({
-                connectWith: ".osy-unitRuleSort",
-                opacity: 0.5,
-            });
         } else {
             $.each(UNITDEFINITION, function (id, rule) {
                 let res = jsonLogic.apply(rule.val, unitsDef)
@@ -712,12 +706,6 @@ export class Html {
             });
 
             $("#osy-unitRuleSort1").html(sortableList1);
-            $("#osy-unitRuleSort1").jqxSortable();
-
-            $("#osy-unitRuleSort1, #osy-unitRuleSort2").jqxSortable({
-                connectWith: ".osy-unitRuleSort",
-                opacity: 0.5,
-            });
         }
     }
 
@@ -748,10 +736,6 @@ export class Html {
 
             $("#osy-indFormulaSort2").html(sortableList2);
             
-            $("#osy-indFormulaSort1, #osy-indFormulaSort2").jqxSortable({
-                connectWith: ".osy-indRuleSort",
-                opacity: 0.5,
-            });
 
         } else {
             console.log('else')
@@ -763,12 +747,6 @@ export class Html {
             });
 
             $("#osy-indFormulaSort1").html(sortableList1);
-            $("#osy-indFormulaSort1").jqxSortable();
-
-            $("#osy-indFormulaSort1, #osy-indFormulaSort2").jqxSortable({
-                connectWith: ".osy-indRuleSort",
-                opacity: 0.5,
-            });
         }
     }
 

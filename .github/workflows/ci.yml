@@ -113,6 +113,17 @@ jobs:
       - name: Install Chromium
         run: playwright install --with-deps chromium
 
+      # The grid tests read the CLEWs Demo case, which is gitignored and shipped as a
+      # release asset. Cached on the setup script, which carries the pinned checksum.
+      - name: Cache demo data archive
+        uses: actions/cache@v4
+        with:
+          path: assets/demo-data
+          key: demo-data-${{ hashFiles('scripts/setup_dev.py') }}
+
+      - name: Install demo data
+        run: python scripts/setup_dev.py --demo-data-only --yes
+
       - name: Run e2e smoke tests
         run: pytest tests/e2e -v --screenshot on --full-page-screenshot --tracing retain-on-failure
 

@@ -3,14 +3,24 @@
 	<br/> -->
 	<div class="row">
 		<div class="col-md-6">
-			<div id="dllSettingUnits"></div>
+			<label for="dllSettingUnitsFilter">Model units</label>
+			<input id="dllSettingUnitsFilter" class="form-control osy-settings-unit-filter" type="search" placeholder="Search model units" autocomplete="off">
+			<div id="dllSettingUnits" class="osy-settings-unit-list" role="group" aria-label="Model units"></div>
 		</div>
 	</div>
 	<br/><br/>
 
 	<div class="row">
 		<div class="col-md-6">
-			<div id="ddlPivotDecimalPoints"></div>
+			<label for="ddlPivotDecimalPoints">Pivot default decimal points</label>
+			<select id="ddlPivotDecimalPoints" class="form-control">
+				<option value="">Select pivot default decimal points</option>
+				<option value="n0">n0</option>
+				<option value="n1">n1</option>
+				<option value="n2">n2</option>
+				<option value="n3">n3</option>
+				<option value="n4">n4</option>
+			</select>
 		</div>
 	</div>
 	<hr>

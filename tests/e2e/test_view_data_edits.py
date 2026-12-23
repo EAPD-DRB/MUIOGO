@@ -84,7 +84,8 @@ def open_editor(page, url):
         };
     }""")
     page.evaluate("location.hash = '/ViewData'")
-    page.wait_for_function("window.editModel && $('#osy-gridViewData').jqxGrid('getboundrows')?.length > 0")
+    page.wait_for_function("""window.editModel && window.Tabulator &&
+        Tabulator.findTable('#osy-gridViewData')[0]?.getData().length > 0""")
 
 
 def rows(page, kind, entity, scalar):
@@ -93,10 +94,28 @@ def rows(page, kind, entity, scalar):
     """, {"kind": kind, "entity": entity, "scalar": scalar})
 
 
+def test_no_active_case_does_not_request_null_model(page, edit_server):
+    url, _ = edit_server
+    page.goto(url)
+    assert page.request.post(f"{url}/setSession", data={"case": None}).ok
+    null_requests = []
+    page.on("request", lambda request: null_requests.append(request.url)
+            if "/DataStorage/null/" in request.url else None)
+    page.evaluate("location.hash = '/ViewData'")
+    page.wait_for_timeout(500)
+    assert null_requests == []
+
+
 @pytest.mark.parametrize("kind,entity,group,param,scenario,selectors,value", [
+    ("Tech", "T1", "RYT", "CC", "SC_0", {}, 4.5),
     ("Tech", "T1", "RYTM", "VC", "SC_0", {"MoId": "2"}, 0),
+    ("Tech", "T1", "RYTC", "INCR", "SC_0", {"CommId": "C2"}, 5.5),
+    ("Tech", "T1", "RYTCM", "OAR", "SC_0", {"CommId": "C2", "MoId": "2"}, 6.5),
+    ("Tech", "T1", "RYTEM", "EAR", "SC_0", {"EmisId": "E2", "MoId": "2"}, 8.5),
+    ("Tech", "T1", "RYTTs", "CF", "SC_0", {"TsId": "TS2"}, 0.875),
     ("Tech", "T1", "RYTCn", "CAM", "SC_0", {"ConId": "CN2"}, 7.5),
     ("Comm", "C1", "RYC", "SAD", "SC_0", {}, 12.5),
+    ("Comm", "C1", "RYCTs", "SDP", "SC_0", {"TsId": "TS2"}, 0.625),
     ("Emi", "E1", "RYE", "EP", "SC_0", {}, 15.5),
     ("Tech", "T1", "RT", "OL", "SC_0", {}, 25),
     ("Emi", "E1", "RE", "MPEL", "SC_0", {}, 0),
@@ -110,7 +129,7 @@ def test_grid_edit_saves_one_cell_and_reloads(page, edit_server, kind, entity, g
     open_editor(page, url)
     if kind != "Tech":
         page.locator(f'input[name="bytype"][value="{kind}"]').locator("..").click()
-    page.wait_for_function("""({grid, selected}) => $(grid).jqxGrid('getboundrows').some(row =>
+    page.wait_for_function("""({grid, selected}) => Tabulator.findTable(grid)[0].getData().some(row =>
         Object.entries(selected).every(([key, value]) => String(row[key]) === value))
     """, arg={"grid": grid, "selected": selected})
     before = rows(page, kind, entity, scalar)
@@ -134,9 +153,10 @@ def test_grid_edit_saves_one_cell_and_reloads(page, edit_server, kind, entity, g
     endpoint = "/updateTEViewData" if scalar else "/updateViewData"
     with page.expect_response(lambda response: response.url.endswith(endpoint)) as saved:
         page.evaluate("""({grid, selected, column, value}) => {
-            const index = $(grid).jqxGrid('getboundrows').findIndex(row =>
-                Object.entries(selected).every(([key, value]) => String(row[key]) === value));
-            $(grid).jqxGrid('setcellvalue', index, column, value);
+            const table = Tabulator.findTable(grid)[0];
+            const row = table.getData().find(item =>
+                Object.entries(selected).every(([key, expected]) => String(item[key]) === expected));
+            table.getRow(row._key).getCell(column).setValue(value);
         }""", {"grid": grid, "selected": selected, "column": column, "value": value})
     assert saved.value.status == 200, saved.value.text()
     assert json.loads((case / f"{group}.json").read_text()) == source
@@ -146,10 +166,11 @@ def test_grid_edit_saves_one_cell_and_reloads(page, edit_server, kind, entity, g
 
     # Re-fetch through the real API and rebuild the grid, checking persisted data.
     page.reload()
-    page.wait_for_function("$('#osy-gridViewData').length && $('#osy-gridViewData').jqxGrid('getboundrows')?.length > 0")
+    page.wait_for_function("""window.Tabulator &&
+        Tabulator.findTable('#osy-gridViewData')[0]?.getData().length > 0""")
     if kind != "Tech":
         page.locator(f'input[name="bytype"][value="{kind}"]').locator("..").click()
-    actual = page.evaluate("""({grid, selected, column}) => $(grid).jqxGrid('getboundrows').find(row =>
+    actual = page.evaluate("""({grid, selected, column}) => Tabulator.findTable(grid)[0].getData().find(row =>
         Object.entries(selected).every(([key, value]) => String(row[key]) === value))[column]
     """, {"grid": grid, "selected": selected, "column": column})
     assert actual == value

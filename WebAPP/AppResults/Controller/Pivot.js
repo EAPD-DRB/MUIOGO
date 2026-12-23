@@ -12,6 +12,7 @@ import { ResultGrid } from "../../Classes/ResultGrid.Class.js";
 import { ResultLayoutState } from "../../Classes/ResultLayoutState.Class.js";
 import { ResultPanel } from "../../Classes/ResultPanel.Class.js";
 import { ResultFieldSettings } from "../../Classes/ResultFieldSettings.Class.js";
+import { FormValidator } from "../../Classes/FormValidator.Class.js";
 
 const ECHARTS_URL = 'References/echarts/echarts-6.1.0.min.js';
 
@@ -871,10 +872,7 @@ export default class Pivot {
             Message.smallBoxConfirmation("Confirmation!", "Model " + casename + " selected!", 3500);
         });
 
-        $("#createView").jqxValidator({
-            hintType: 'label',
-            animationDuration: 500,
-            rules: [
+        const validator = FormValidator.attach("#createView", [
                 { input: '#osy-viewname', message: "View name is required field!", action: 'keyup', rule: 'required' },
                 {
                     input: '#osy-viewname', message: "Entered view name is not allowed!", action: 'keyup', rule: function (input, commit) {
@@ -883,14 +881,13 @@ export default class Pivot {
                         return result;
                     }
                 }
-            ]
-        });
+        ]);
 
         $("#btnSaveView").off('click');
         $("#btnSaveView").on('click', function (event) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            $("#createView").jqxValidator('validate')
+            validator.validate()
         });
 
         $("#createView").off('validationSuccess');

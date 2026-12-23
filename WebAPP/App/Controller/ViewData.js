@@ -1,433 +1,184 @@
 import { Message } from "../../Classes/Message.Class.js";
 import { Base } from "../../Classes/Base.Class.js";
 import { Html } from "../../Classes/Html.Class.js";
+import { DataGrid } from "../../Classes/DataGrid.Class.js";
 import { Model } from "../Model/ViewData.Model.js";
-import { Grid } from "../../Classes/Grid.Class.js";
 import { Osemosys } from "../../Classes/Osemosys.Class.js";
 import { DEF } from "../../Classes/Definition.Class.js";
 import { MessageSelect } from "./MessageSelect.js";
 
 export default class ViewData {
+    static identityFields = ['ScId', 'groupId', 'param', 'TechId', 'CommId', 'EmisId', 'TsId', 'MoId', 'ConId'];
+
+    static normalize(value) {
+        return value == null || value === '' ? '' : String(value);
+    }
+
+    static rowKey(row) {
+        return this.identityFields.map(field => this.normalize(row[field])).join('|');
+    }
+
     static sameCell(record, selected) {
-        // jqx modes are strings; source modes are numbers. Empty optional IDs
-        // identify an absent dimension, while every present index must match.
-        const normalize = value => value == null || value === '' ? null : String(value);
-        return ['ScId', 'groupId', 'param', 'TechId', 'CommId', 'EmisId', 'TsId', 'MoId', 'ConId']
-            .every(key => normalize(record[key]) === normalize(selected[key]));
+        return this.identityFields.every(key => this.normalize(record[key]) === this.normalize(selected[key]));
     }
 
     static onLoad() {
         Message.loaderStart('Loading data...');
-        Base.getSession()
-            .then(response => {
-                let casename = response['session'];
-                if (casename) {
-                    const promise = [];
-                    promise.push(casename);
-                    const genData = Osemosys.getData(casename, 'genData.json');
-                    promise.push(genData);
-                    const viewData = Osemosys.viewData(casename);
-                    promise.push(viewData);
-                    const viewTEData = Osemosys.viewTEData(casename);
-                    promise.push(viewTEData);
-                    const PARAMETERS = Osemosys.getParamFile();
-                    promise.push(PARAMETERS);
-                    return Promise.all(promise);
-                    ;
-                } else {
-                    Message.loaderEnd();
-                    MessageSelect.init(ViewData.refreshPage.bind(ViewData));
-                }
-            })
-            .then(data => {
-                let [casename, genData, viewData, viewTEData, PARAMETERS] = data;
-                let model = new Model(casename, genData, viewData, viewTEData, PARAMETERS);
-                this.initPage(model);
-                this.initEvents(model);
-            })
-            .catch(error => {
-                Message.loaderEnd();
-                Message.warning(error);
-            });
+        Base.getSession().then(response => {
+            if (!response.session) { Message.loaderEnd(); MessageSelect.init(name => this.refreshPage(name)); return null; }
+            return this.fetch(response.session);
+        }).then(data => { if (data) this.open(data); }).catch(error => { Message.loaderEnd(); Message.warning(error); });
     }
 
-    static initPage(model) {
-        Message.clearMessages();
-        Html.title(model.casename, 'View input data', 'Technologies, commodities, emissions');
-        Html.ddlTechs(model.techs, model.techs[0]['TechId']);
-
-        let $divGrid = $('#osy-gridViewData');
-        let $divTEGrid = $('#osy-gridRT');
-
-        var daRTGrid = new $.jqx.dataAdapter(model.srcRTGrid, { autoBind: true });
-        Grid.Grid($divTEGrid, daRTGrid, model.columnsRT, { height:200});
-        Grid.applyTEviewDataFilter($divTEGrid);
-
-        var daGrid = new $.jqx.dataAdapter(model.srcGrid);
-        Grid.Grid($divGrid, daGrid, model.columns,  { height:610});
-        $divGrid.jqxGrid('hidecolumn', 'TechName');
-        Grid.applyViewDataFilter($divGrid, model.years);
+    static fetch(casename) {
+        return Promise.all([
+            casename, Osemosys.getData(casename, 'genData.json'), Osemosys.viewData(casename),
+            Osemosys.viewTEData(casename), Osemosys.getParamFile()
+        ]);
     }
 
     static refreshPage(casename) {
         Message.loaderStart('Loading data...');
         Pace.restart();
-        Base.setSession(casename)
+        Base.setSession(casename).then(() => this.fetch(casename)).then(data => this.open(data))
+            .catch(error => { Message.loaderEnd(); Message.warning(error); });
+    }
+
+    static open(data) {
+        const model = new Model(...data);
+        this.initPage(model);
+        this.initEvents(model);
+    }
+
+    static numberSpec() {
+        return { nullable: () => true, validate: value => value < 0 ? 'Value must be positive!' : null };
+    }
+
+    static initPage(model) {
+        Message.clearMessages();
+        Html.title(model.casename, 'View input data', 'Technologies, commodities, emissions');
+        Html.ddlTechs(model.techs, model.techs[0].TechId);
+        if (this.grid) this.grid.destroy();
+        if (this.scalarGrid) this.scalarGrid.destroy();
+        const rowClass = row => 'SC_' + model.scenarios.findIndex(sc => sc.ScenarioId === row.ScId);
+        const labels = [
+            { title: 'SCENARIO', field: 'Sc', minWidth: 90 },
+            { title: 'PARAMETER NAME', field: 'paramName', minWidth: 160 },
+            { title: 'UNIT', field: 'UnitId', minWidth: 80, html: true },
+            { title: 'TECHNOLOGY', field: 'TechName', minWidth: 100 },
+            { title: 'COMMODITY', field: 'CommName', minWidth: 100 },
+            { title: 'EMISSION', field: 'EmisName', minWidth: 100 },
+            { title: 'CONSTRAINT', field: 'ConName', minWidth: 100 },
+            { title: 'TIMESLICE', field: 'Ts', minWidth: 80 },
+            { title: 'MoO', field: 'MoId', minWidth: 55 }
+        ];
+        const years = model.years.map(year => ({ title: year, field: year, minWidth: 75, number: this.numberSpec() }));
+        this.grid = new DataGrid('#osy-gridViewData', {
+            rows: model.gridData.Tech[model.techs[0].TechId], columns: labels.concat(years),
+            key: row => this.rowKey(row), decimals: model.d, layout: 'fitData', rangeSelection: false,
+            rowClass, onChange: (row, field, value) => this.saveAnnual(model, row, field, value),
+            onInvalid: message => Message.smallBoxWarning('Validation', message, 3000)
+        });
+        this.scalarGrid = new DataGrid('#osy-gridRT', {
+            rows: model.gridRTData.Tech[model.techs[0].TechId],
+            columns: [
+                { title: 'SCENARIO', field: 'Sc', minWidth: 90 },
+                { title: 'PARAMETER NAME', field: 'paramName', minWidth: 160 },
+                { title: 'UNIT', field: 'UnitId', minWidth: 80, html: true },
+                { title: 'Value', field: 'value', minWidth: 100, number: this.numberSpec() }
+            ],
+            key: row => this.rowKey(row), decimals: model.d, layout: 'fitColumns', height: 200,
+            rangeSelection: false, rowClass,
+            onChange: (row, field, value) => this.saveScalar(model, row, value),
+            onInvalid: message => Message.smallBoxWarning('Validation', message, 3000)
+        });
+        model.dataType = 'Tech';
+        model.entity = model.techs[0].TechId;
+        this.applyFilters(model);
+        this.setVisibleEntityColumn(model.dataType);
+        Message.loaderEnd();
+    }
+
+    static rows(model, scalar = false) {
+        const source = scalar ? model.gridRTData : model.gridData;
+        return (source[model.dataType] && source[model.dataType][model.entity]) || [];
+    }
+
+    static applyFilters(model) {
+        this.grid.setRowFilter(row => model.years.some(year => row[year] !== null && row[year] !== undefined));
+        this.scalarGrid.setRowFilter(row => row.value !== null && row.value !== undefined);
+    }
+
+    static setVisibleEntityColumn(type) {
+        const fields = { Tech: 'TechName', Comm: 'CommName', Emi: 'EmisName' };
+        Object.entries(fields).forEach(([kind, field]) => {
+            const column = this.grid.table.getColumn(field);
+            if (column) { if (kind === type) column.hide(); else column.show(); }
+        });
+    }
+
+    static select(model, type, entity) {
+        model.dataType = type;
+        model.entity = entity;
+        this.grid.setRows(this.rows(model));
+        this.scalarGrid.setRows(this.rows(model, true));
+        this.applyFilters(model);
+        this.setVisibleEntityColumn(type);
+        $('#gridRT').toggle(type !== 'Comm');
+    }
+
+    static saveAnnual(model, row, year, value) {
+        if (!model.years.includes(year)) return;
+        Pace.restart();
+        Osemosys.updateViewData(model.casename, year, row.ScId, row.groupId, row.param, row.TechId,
+            row.CommId, row.EmisId, row.TsId, value, row.MoId, row.ConId).then(response => {
+            Message.bigBoxSuccess('Model message', response.message, 3000);
+            if (Base.AWS_SYNC == 1) Base.updateSync(model.casename, row.groupId + '.json');
+        }).catch(error => Message.bigBoxDanger('Error message', error, null));
+    }
+
+    static saveScalar(model, row, value) {
+        Pace.restart();
+        const tech = model.dataType === 'Tech' ? model.entity : null;
+        const emission = model.dataType === 'Emi' ? model.entity : null;
+        Osemosys.updateTEViewData(model.casename, row.ScId, row.groupId, row.param, tech, emission, value)
             .then(response => {
-                const promise = [];
-                promise.push(casename);
-
-                const genData = Osemosys.getData(casename, 'genData.json');
-                promise.push(genData);
-                const viewData = Osemosys.viewData(casename);
-                promise.push(viewData);
-                const viewTEData = Osemosys.viewTEData(casename);
-                promise.push(viewTEData);
-                const PARAMETERS = Osemosys.getParamFile();
-                promise.push(PARAMETERS);
-                return Promise.all(promise);
-            })
-            .then(data => {
-                let [casename, genData, viewData, viewTEData, PARAMETERS] = data;
-                let model = new Model(casename, genData, viewData, viewTEData, PARAMETERS);
-                this.initPage(model);
-                this.initEvents(model);
-
-            })
-            .catch(error => {
-                Message.loaderEnd();
-                Message.warning(error);
-            });
+                Message.bigBoxSuccess('Model message', response.message, 3000);
+                if (Base.AWS_SYNC == 1) Base.updateSync(model.casename, row.groupId + '.json');
+            }).catch(error => Message.bigBoxDanger('Error message', error, null));
     }
 
     static initEvents(model) {
-
-        let $divGrid = $('#osy-gridViewData');
-        let $divTEGrid = $('#osy-gridRT');
-
-        $("#casePicker").off('click');
-        $("#casePicker").on('click', '.selectCS', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            var casename = $(this).attr('data-ps');
-            Html.updateCasePicker(casename);
-            ViewData.refreshPage(casename);
-            Message.smallBoxConfirmation("Confirmation!", "Model " + casename + " selected!", 3500);
+        $('#casePicker').off('click').on('click', '.selectCS', event => {
+            event.preventDefault(); event.stopImmediatePropagation();
+            const casename = $(event.currentTarget).attr('data-ps');
+            Html.updateCasePicker(casename); this.refreshPage(casename);
+            Message.smallBoxConfirmation('Confirmation!', 'Model ' + casename + ' selected!', 3500);
         });
-
-        $('input[type=radio][name=bytype]').change(function (e) {
-
-            if (this.value == 'Tech') {
-                let firstTech = model.techs[0]['TechId'];
-                $('#osy-techs').show();
-                $('#osy-emis').hide();
-                $('#osy-comms').hide();
-                Html.ddlTechs(model.techs, firstTech);
-                model.srcGrid.root = firstTech;
-                $divGrid.jqxGrid('updatebounddata');
-                $divGrid.jqxGrid('hidecolumn', 'TechName');
-                $divGrid.jqxGrid('showcolumn', 'CommName');
-                $divGrid.jqxGrid('showcolumn', 'EmisName');
-                Grid.applyViewDataFilter($divGrid, model.years);
-
-                model.srcRTGrid.root = firstTech;
-                $divTEGrid.jqxGrid('updatebounddata');
-                Grid.applyTEviewDataFilter($divTEGrid);
-                $('#gridRT').show();
-            }
-            else if (this.value == 'Comm') {
-                let firstComm = model.comms[0]['CommId'];
-                $('#osy-techs').hide();
-                $('#osy-emis').hide();
-                $('#osy-comms').show();
-                Html.ddlComms(model.comms, firstComm);
-                model.srcGrid.root = firstComm;
-                $divGrid.jqxGrid('updatebounddata');
-                $divGrid.jqxGrid('hidecolumn', 'CommName');
-                $divGrid.jqxGrid('showcolumn', 'TechName');
-                $divGrid.jqxGrid('showcolumn', 'EmisName');
-                Grid.applyViewDataFilter($divGrid, model.years);
-
-                $('#gridRT').hide();
-            }
-            else if (this.value == 'Emi') {
-                let firstEmi = model.emis[0]['EmisId'];
-                $('#osy-techs').hide();
-                $('#osy-emis').show();
-                $('#osy-comms').hide();
-                Html.ddlEmis(model.emis, firstEmi);
-                model.srcGrid.root = firstEmi;
-                $divGrid.jqxGrid('updatebounddata');
-                $divGrid.jqxGrid('hidecolumn', 'EmisName');
-                $divGrid.jqxGrid('showcolumn', 'CommName');
-                $divGrid.jqxGrid('showcolumn', 'TechName');
-                Grid.applyViewDataFilter($divGrid, model.years);
-
-                model.srcRTGrid.root = firstEmi;
-                $divTEGrid.jqxGrid('updatebounddata');
-                Grid.applyTEviewDataFilter($divTEGrid);
-                $('#gridRT').show();
-            }
-
+        $('input[type=radio][name=bytype]').off('change').on('change', event => {
+            const type = event.currentTarget.value;
+            $('#osy-techs').toggle(type === 'Tech'); $('#osy-comms').toggle(type === 'Comm'); $('#osy-emis').toggle(type === 'Emi');
+            if (type === 'Tech') { Html.ddlTechs(model.techs, model.techs[0].TechId); this.select(model, type, model.techs[0].TechId); }
+            if (type === 'Comm') { Html.ddlComms(model.comms, model.comms[0].CommId); this.select(model, type, model.comms[0].CommId); }
+            if (type === 'Emi') { Html.ddlEmis(model.emis, model.emis[0].EmisId); this.select(model, type, model.emis[0].EmisId); }
         });
-
-        $("#osy-techs").off('change');
-        $('#osy-techs').on('change', function () {
-            Pace.restart();
-            let tech = this.value;
-            model.srcGrid.root = tech;
-            $divGrid.jqxGrid('updatebounddata');
-            Grid.applyViewDataFilter($divGrid, model.years);
-
-            model.srcRTGrid.root = tech;
-            $divTEGrid.jqxGrid('updatebounddata');
-            Grid.applyTEviewDataFilter($divTEGrid);
-
-            Message.smallBoxConfirmation("Confirmation!", "Technology <b>" + model.TechName[tech] + "</b> selected!", 3500);
-
-            res = !res;
-            if (!res) {
-                $("#resizeColumns").trigger("click");
-            }
-            $("#resizeColumns").trigger("click");
-        });
-
-        $("#osy-emis").off('change');
-        $('#osy-emis').on('change', function () {
-            let emi = this.value;
-            model.srcGrid.root = emi;
-            $divGrid.jqxGrid('updatebounddata');
-            Grid.applyViewDataFilter($divGrid, model.years);
-
-            model.srcRTGrid.root = emi;
-            $divTEGrid.jqxGrid('updatebounddata');
-            Grid.applyTEviewDataFilter($divTEGrid);
-
-            Message.smallBoxConfirmation("Confirmation!", "Emission <b>" + model.EmiName[emi] + "</b> selected!", 3500);
-        });
-
-        $("#osy-comms").off('change');
-        $('#osy-comms').on('change', function () {
-            let comm = this.value;
-            model.srcGrid.root = comm;
-            $divGrid.jqxGrid('updatebounddata');
-            Grid.applyViewDataFilter($divGrid, model.years);
-
-            Message.smallBoxConfirmation("Confirmation!", "Commodity <b>" + model.CommName[comm] + "</b> selected!", 3500);
-        });
-
-        let pasteEvent = false;
-        $divGrid.bind('keydown', function (event) {
-            pasteEvent = false;
-            var ctrlDown = false, ctrlKey = 17, cmdKey = 91, vKey = 86, cKey = 67;
-            var key = event.charCode ? event.charCode : event.keyCode ? event.keyCode : 0;
-            if (key == vKey) {
-                pasteEvent = true;
-                Message.smallBoxInfo('View data form', 'Copy/paste option is not allowed on this form', 3000);
-            }
-        }).on('cellvaluechanged', function (event) {
-            if (!pasteEvent) {
-                Pace.restart();
-
-                var args = event.args;
-                var year = event.args.datafield;
-                var rowBoundIndex = args.rowindex;
-                var value = args.newvalue;
-
-                var ScId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'ScId');
-                var GroupId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'groupId');
-                var ParamId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'param');
-                var CommId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'CommId');
-                var EmisId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'EmisId');
-                var TsId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'TsId');
-                var TechId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'TechId');
-                var MoId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'MoId');
-                var ConId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'ConId');
-                const selected = {ScId, groupId: GroupId, param: ParamId, TechId, CommId, EmisId,
-                    TsId, MoId, ConId};
-                let dataType = $('input[type=radio][name=bytype]:checked').val();
-
-                let object;
-                if (dataType == 'Tech') {
-                    object = model.gridData[dataType][TechId];
-                }
-                else if (dataType == 'Comm') {
-                    object = model.gridData[dataType][CommId];
-                }
-                if (dataType == 'Emi') {
-                    object = model.gridData[dataType][EmisId];
-                }
-                //update model grid
-                $.each(object, function (id, obj) {
-                    if (ViewData.sameCell(obj, selected)) {
-                        if (value) {
-                            obj[year] = value;
-                        } else {
-                            obj[year] = 0;
-                        }
-                    }
-                });
-
-                Osemosys.updateViewData(model.casename, year, ScId, GroupId, ParamId, TechId, CommId, EmisId, TsId,
-                    value, MoId, ConId)
-                    .then(response => {
-                        Message.bigBoxSuccess('Model message', response.message, 3000);
-                        //sync S3
-                        if (Base.AWS_SYNC == 1) {
-                            Base.updateSync(model.casename, GroupId + ".json");
-                        }
-                    })
-                    .catch(error => {
-                        Message.bigBoxDanger('Error message', error, null);
-                    })
-            }
-        });
-
-        let pasteRTEvent = false;
-        $divTEGrid.bind('keydown', function (event) {
-            pasteRTEvent = false;
-            var ctrlDown = false, ctrlKey = 17, cmdKey = 91, vKey = 86, cKey = 67;
-            var key = event.charCode ? event.charCode : event.keyCode ? event.keyCode : 0;
-            if (key == vKey) {
-                pasteRTEvent = true;
-                Message.smallBoxInfo('View data form', 'Copy/paste option is not allowed on this form', 3000);
-            }
-        }).on('cellvaluechanged', function (event) {
-            if (!pasteRTEvent) {
-                Pace.restart();
-
-                var args = event.args;
-                var rowBoundIndex = args.rowindex;
-                var value = args.newvalue;
-
-                var ScId = $divTEGrid.jqxGrid('getcellvalue', rowBoundIndex, 'ScId');
-                var GroupId = $divTEGrid.jqxGrid('getcellvalue', rowBoundIndex, 'groupId');
-                var ParamId = $divTEGrid.jqxGrid('getcellvalue', rowBoundIndex, 'param');
-
-                let dataType = $('input[type=radio][name=bytype]:checked').val();
-
-                var TechId;
-                var CommId;
-                var EmisId;
-                let object;
-                if (dataType == 'Tech') {
-                    TechId = $("#osy-techs").val();
-                    object = model.gridRTData[dataType][TechId];
-                    CommId = null;
-                    EmisId = null;
-                }
-                else if (dataType == 'Comm') {
-                    CommId = $("#osy-comms").val();
-                    object = model.gridRTData[dataType][CommId];
-                    TechId = null;
-                    EmisId = null;
-                }
-                else if (dataType == 'Emi') {
-                    EmisId = $("#osy-emis").val();
-                    object = model.gridRTData[dataType][EmisId];
-                    CommId = null;
-                    TechId = null;
-                }
-                //update model grid
-                $.each(object, function (id, obj) {
-                    if (obj.ScId === ScId &&
-                        obj.groupId === GroupId &&
-                        obj.param === ParamId) {
-                        if (value) {
-                            obj['value'] = value;
-                        } else {
-                            obj['value'] = 0;
-                        }
-                    }
-                });
-
-                Osemosys.updateTEViewData(model.casename, ScId, GroupId, ParamId, TechId, EmisId, value)
-                    .then(response => {
-                        Message.bigBoxSuccess('Model message', response.message, 3000);
-                        //sync S3
-                        if (Base.AWS_SYNC == 1) {
-                            Base.updateSync(model.casename, GroupId + ".json");
-                        }
-                    })
-                    .catch(error => {
-                        Message.bigBoxDanger('Error message', error, null);
-                    })
-            }
-        });
-
-        let res = true;
-        $("#resizeColumns").off('click');
-        $("#resizeColumns").click(function () {
-            // if(res){
-            //     $divGrid.jqxGrid('autoresizecolumn', 'Sc',"cells" );
-            //     //$divGrid.jqxGrid('autoresizecolumn', 'groupName');
-            //     $divGrid.jqxGrid('autoresizecolumn', 'paramName',"cells");
-            //     $divGrid.jqxGrid('autoresizecolumn', 'UnitId',"cells" );
-            //     $divGrid.jqxGrid('autoresizecolumn', 'TechName',"cells" );
-            //     $divGrid.jqxGrid('autoresizecolumn', 'CommName',"cells" );
-            //     $divGrid.jqxGrid('autoresizecolumn', 'EmisName',"cells" );
-            //     $divGrid.jqxGrid('autoresizecolumn', 'ConName',"cells" );
-            //     $divGrid.jqxGrid('autoresizecolumn', 'Timeslice',"cells" );
-            //     $divGrid.jqxGrid('autoresizecolumn', 'MoId' );
-
-            //     $divTEGrid.jqxGrid('autoresizecolumn', 'Sc',"cells" );
-            //     $divTEGrid.jqxGrid('autoresizecolumn', 'paramName',"cells" );
-            //     $divTEGrid.jqxGrid('autoresizecolumn', 'UnitId',"cells" );
-            //     $divTEGrid.jqxGrid('autoresizecolumn', 'value',"cells" );
-            // }
-            // else{
-            $divGrid.jqxGrid('autoresizecolumns');
-            $divTEGrid.jqxGrid('autoresizecolumns');
-            //}
-            res = !res;
-        });
-
-        $("#xlsAll").off('click');
-        $("#xlsAll").click(function (e) {
-            e.preventDefault();
-            let rytData = $divGrid.jqxGrid('getdisplayrows');
-            let data = JSON.parse(JSON.stringify(rytData, ['Sc', 'paramName', 'UnitId', 'TechName', "CommName", "EmisName", "ConName", 'Ts', 'MoId'].concat(model.years)));
-
-            Base.prepareCSV(model.casename, data)
-            .then(response =>{
+        $('#osy-techs').off('change').on('change', event => { this.select(model, 'Tech', event.currentTarget.value); Message.smallBoxConfirmation('Confirmation!', 'Technology selected!', 3500); });
+        $('#osy-comms').off('change').on('change', event => { this.select(model, 'Comm', event.currentTarget.value); Message.smallBoxConfirmation('Confirmation!', 'Commodity selected!', 3500); });
+        $('#osy-emis').off('change').on('change', event => { this.select(model, 'Emi', event.currentTarget.value); Message.smallBoxConfirmation('Confirmation!', 'Emission selected!', 3500); });
+        $('#resizeColumns').off('click').on('click', () => { this.grid.fitColumns(); this.scalarGrid.fitColumns(); });
+        $('#xlsAll').off('click').on('click', event => {
+            event.preventDefault();
+            const fields = ['Sc', 'paramName', 'UnitId', 'TechName', 'CommName', 'EmisName', 'ConName', 'Ts', 'MoId'].concat(model.years);
+            const data = this.grid.visibleRows().map(source => Object.fromEntries(fields.map(field => [field, source[field]])));
+            Base.prepareCSV(model.casename, data).then(response => {
                 Message.smallBoxInfo('Case study message', response.message, 3000);
-                $('#csvDownload').trigger('click');
-                window.location = $('#csvDownload').attr('href');
-            })
-            .catch(error=>{
-                Message.bigBoxDanger('Error message', error, null);
-            })
+                $('#csvDownload').trigger('click'); window.location = $('#csvDownload').attr('href');
+            }).catch(error => Message.bigBoxDanger('Error message', error, null));
         });
-
-        $("#decUp").off('click');
-        $("#decUp").on('click', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            model.d++;
-            model.decimal = 'd' + parseInt(model.d);
-            $divGrid.jqxGrid('refresh');
-            $divTEGrid.jqxGrid('refresh');
+        $('#decUp').off('click').on('click', event => { event.preventDefault(); model.d = DataGrid.clampDecimals(model.d + 1); this.grid.setDecimals(model.d); this.scalarGrid.setDecimals(model.d); });
+        $('#decDown').off('click').on('click', event => { event.preventDefault(); model.d = DataGrid.clampDecimals(model.d - 1); this.grid.setDecimals(model.d); this.scalarGrid.setDecimals(model.d); });
+        $('#showLog').off('click').on('click', event => {
+            event.preventDefault(); $('#definition').html(`<h5>${DEF[model.group].title}</h5>${DEF[model.group].definition}`).toggle('slow');
         });
-
-        $("#decDown").off('click');
-        $("#decDown").on('click', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            model.d--;
-            model.decimal = 'd' + parseInt(model.d);
-            $divGrid.jqxGrid('refresh');
-            $divTEGrid.jqxGrid('refresh');
-        });
-
-        $("#showLog").click(function (e) {
-            e.preventDefault();
-            $('#definition').html(`
-                <h5>${DEF[model.group].title}</h5>
-                ${DEF[model.group].definition}
-            `);
-            $('#definition').toggle('slow');
-        });
-
-        Message.loaderEnd();
     }
 }

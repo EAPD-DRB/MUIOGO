@@ -7,6 +7,14 @@ import subprocess
 import pytest
 
 
+def test_jqwidgets_dependency_is_not_vendored_or_loaded():
+    root = Path(__file__).resolve().parents[1]
+    assert not (root / "WebAPP" / "References" / "jqwidgets").exists()
+    index = (root / "WebAPP" / "index.html").read_text(encoding="utf-8").lower()
+    assert "jqwidgets" not in index
+    assert "jqx-all.js" not in index
+
+
 def test_frontend_runtime():
     node = shutil.which("node")
     if node is None:

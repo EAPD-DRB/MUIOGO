@@ -1,402 +1,164 @@
 import { Message } from "../../Classes/Message.Class.js";
 import { Base } from "../../Classes/Base.Class.js";
 import { Html } from "../../Classes/Html.Class.js";
-import { Model } from "../Model/RYTE.Model.js";
-import { Grid } from "../../Classes/Grid.Class.js";
-import { Chart } from "../../Classes/Chart.Class.js";
+import { DataGrid } from "../../Classes/DataGrid.Class.js";
 import { Osemosys } from "../../Classes/Osemosys.Class.js";
 import { GROUPNAMES } from "../../Classes/Const.Class.js";
 import { DEF } from "../../Classes/Definition.Class.js";
+import { Model } from "../Model/RYTE.Model.js";
 import { MessageSelect } from "./MessageSelect.js";
+import { SharedParameterGrid } from "./SharedParameterGrid.js";
 
 export default class RYTE {
     static onLoad(group, param) {
-        Base.getSession()
-            .then(response => {
-                let casename = response['session'];
-                if (casename) {
-                    const promise = [];
-                    promise.push(casename);
-                    const genData = Osemosys.getData(casename, 'genData.json');
-                    promise.push(genData);
-                    const PARAMETERS = Osemosys.getParamFile();
-                    promise.push(PARAMETERS);
-                    const RYTEdata = Osemosys.getData(casename, "RYTE.json");
-                    promise.push(RYTEdata);
-                    return Promise.all(promise);
-                } else {
-                    let er = {
-                        "message": 'There is no model selected!',
-                        "status_code": "CaseError"
-                    }
-                    return Promise.reject(er);
-                }
-            })
-            .then(data => {
-                let [casename, genData, PARAMETERS, RYTEdata] = data;
-                if (RYTEdata['EAR']['SC_0'].length == 0) {
-                    let er = {
-                        "message": 'There is no activity defined!',
-                        "status_code": "ActivityError",
-                        "casename": casename
-                    }
-                    //throw new Error('Activity');
-                    return Promise.reject(er);
-                }
-                let model = new Model(casename, genData, RYTEdata, group, PARAMETERS, param);
-                this.initPage(model);
-                this.initEvents(model);
-            })
-            .catch(error => {
-                if (error.status_code == 'CaseError') {
-                    MessageSelect.init(RYTE.refreshPage.bind(RYTE));
-                }
-                else if (error.status_code == 'ActivityError') {
-                    MessageSelect.activity(RYTE.refreshPage.bind(RYTE), error.casename);
-                }
-                Message.warning(error);
-            });
+        this.load(group, param).catch(error => this.handleError(error));
     }
 
-    static initPage(model) {
+    static load(group, param, casename = null) {
+        Message.loaderStart('Loading data...');
+        const session = casename ? Base.setSession(casename).then(() => ({ session: casename })) : Base.getSession();
+        return session.then(response => {
+            const name = response.session;
+            if (!name) throw { status_code: 'CaseError', message: 'There is no model selected!' };
+            return Promise.all([
+                name, Osemosys.getData(name, 'genData.json'), Osemosys.getParamFile(), Osemosys.getData(name, 'RYTE.json')
+            ]);
+        }).then(([name, genData, PARAMETERS, data]) => {
+            const selected = param || PARAMETERS.RYTE[0].id;
+            if (!data[selected] || !data[selected].SC_0 || data[selected].SC_0.length === 0) {
+                throw { status_code: 'ActivityError', message: 'There is no activity defined!', casename: name };
+            }
+            const model = new Model(name, genData, data, group || 'RYTE', PARAMETERS, selected);
+            this.open(model);
+        });
+    }
+
+    static handleError(error) {
+        Message.loaderEnd();
+        if (error.status_code === 'CaseError') MessageSelect.init(name => this.load('RYTE', null, name).catch(item => this.handleError(item)));
+        else if (error.status_code === 'ActivityError') MessageSelect.activity(name => this.load('RYTE', null, name).catch(item => this.handleError(item)), error.casename);
+        Message.warning(error.message || error);
+    }
+
+    static open(model) {
         Message.clearMessages();
         Html.title(model.casename, model.PARAMNAMES[model.param], GROUPNAMES[model.group]);
-        Html.ddlParams(model.PARAMETERS['RYTE'], model.param);
-        Html.ddlTechs(model.techs, model.techs[0]['TechId']);
-        Html.ddlEmis(model.emis[model.techs[0]['TechId']], model.emis[model.techs[0]['TechId']][0]['EmisId']);
-
-        let $divGrid = $('#osy-gridRYTE');
-        var daGrid = new $.jqx.dataAdapter(model.srcGrid);
-        Grid.Grid($divGrid, daGrid, model.columns, true);
+        Html.ddlParams(model.PARAMETERS.RYTE, model.param);
+        Html.ddlTechs(model.techs, model.techs[0].TechId);
+        Html.ddlEmis(model.emis[model.techs[0].TechId], model.emis[model.techs[0].TechId][0].EmisId);
+        if (this.grid) this.grid.destroy();
+        this.grid = new DataGrid('#osy-gridRYTE', {
+            rows: model.gridData[model.param], columns: model.columns,
+            key: row => [row.ScId, row.TechId, row.EmisId].join('|'),
+            layout: 'fitColumns', decimals: model.d, rowClass: model.rowClass,
+            onChange: () => this.renderChart(model),
+            onInvalid: message => Message.smallBoxWarning('Validation', message, 3000)
+        });
         if (model.scenariosCount > 1) {
             $('#scCommand').show();
-            Html.ddlScenarios(model.scenarios, model.scenarios[1]['ScenarioId']);
-            Html.ddlTechNames(model.techs, model.techs[0]['TechId']);
-            Html.ddlEmiNames(model.emis[model.techs[0]['TechId']], model.emis[model.techs[0]['TechId']][0]['EmisId']);
-            Grid.applyRYTEFilter($divGrid, model.years);
+            Html.ddlScenarios(model.scenarios, model.scenarios[1].ScenarioId);
+            Html.ddlTechNames(model.techs, model.techs[0].TechId);
+            Html.ddlEmiNames(model.emis[model.techs[0].TechId], model.emis[model.techs[0].TechId][0].EmisId);
         }
-
-        let $divChart = $('#osy-chartRYTE');
-        var daChart = new $.jqx.dataAdapter(model.srcChart, { autoBind: true });
-        Chart.Chart($divChart, daChart, "RYTE", model.series);
-        //pageSetUp();
+        this.applyFilter(model);
+        SharedParameterGrid.loadEcharts().then(() => this.renderChart(model)).catch(error => Message.warning(error));
+        this.events(model);
+        Message.loaderEnd();
     }
 
-    static refreshPage(casename) {
-        Base.setSession(casename)
-            .then(response => {
-                const promise = [];
-                promise.push(casename);
-                const genData = Osemosys.getData(casename, 'genData.json');
-                promise.push(genData);
-                const PARAMETERS = Osemosys.getParamFile();
-                promise.push(PARAMETERS);
-                const RYTEdata = Osemosys.getData(casename, 'RYTE.json');
-                promise.push(RYTEdata);
-                return Promise.all(promise);
-            })
-            .then(data => {
-                let [casename, genData, PARAMETERS, RYTEdata] = data;
-                if (RYTEdata['EAR']['SC_0'].length == 0) {
-                    let er = {
-                        "message": 'There is no activity defined!',
-                        "status_code": "ActivityError",
-                        "casename": casename
-                    }
-                    //throw new Error('Activity');
-                    return Promise.reject(er);
-                }
-                let model = new Model(casename, genData, RYTEdata, 'RYTE', PARAMETERS, PARAMETERS['RYTE'][0]['id']);
-                this.initPage(model);
-                this.initEvents(model);
-            })
-            .catch(error => {
-                setTimeout(function () {
-                    if (error.status_code == 'CaseError') {
-                        MessageSelect.init(RYTE.refreshPage.bind(RYTE));
-                    }
-                    else if (error.status_code == 'ActivityError') {
-                        MessageSelect.activity(RYTE.refreshPage.bind(RYTE), error.casename);
-                    }
-                    Message.warning(error.message);
-                }, 500);
-
-            });
-    }
-
-    static initEvents(model) {
-
-        let $divGrid = $('#osy-gridRYTE');
-        let $divChart = $('#osy-chartRYTE');
-
-        $("#casePicker").off('click');
-        $("#casePicker").on('click', '.selectCS', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            var casename = $(this).attr('data-ps');
-            Html.updateCasePicker(casename);
-            RYTE.refreshPage(casename);
-            Message.smallBoxConfirmation("Confirmation!", "Model " + casename + " selected!", 3500);
+    static applyFilter(model, selection = null) {
+        this.grid.setRowFilter(row => {
+            const selected = selection && row.Sc === selection.sc && row.Tech === selection.tech && row.Emis === selection.emis;
+            return selected || model.years.some(year => row[year] !== null && row[year] !== undefined);
         });
+    }
 
-        $("#osy-saveRYTEdata").off('click');
-        $("#osy-saveRYTEdata").on('click', function (event) {
+    static renderChart(model) {
+        if (!window.echarts) return;
+        const element = document.querySelector('#osy-chartRYTE');
+        if (!element) return;
+        if (this.chart && this.chart.getDom() !== element) { this.chart.dispose(); this.chart = null; }
+        if (!this.chart) this.chart = window.echarts.init(element, null, { renderer: 'canvas' });
+        const tech = $('#osy-techs').val() || model.techs[0].TechId;
+        const emi = $('#osy-emis').val() || model.emis[tech][0].EmisId;
+        const rows = model.gridData[model.param];
+        const type = this.chartType || 'bar';
+        this.chart.setOption({
+            animation: true, tooltip: { trigger: 'axis' }, legend: {},
+            grid: { left: 45, right: 20, top: 35, bottom: 50, containLabel: true },
+            xAxis: { type: 'category', data: model.years }, yAxis: { type: 'value', min: 0 },
+            series: model.scenarios.map(scenario => {
+                const row = rows.find(item => item.ScId === scenario.ScenarioId && item.TechId === tech && item.EmisId === emi) || {};
+                return {
+                    name: scenario.Scenario, type, stack: this.stacked ? 'total' : undefined,
+                    label: { show: this.labels === true, position: type === 'line' ? 'top' : 'inside' },
+                    data: model.years.map(year => row[year] == null ? 0 : row[year])
+                };
+            })
+        }, true);
+    }
+
+    static events(model) {
+        $('#casePicker').off('click').on('click', '.selectCS', event => {
             event.preventDefault();
-            event.stopImmediatePropagation();
-
-            let param = $("#osy-ryt").val();
-            let rytData = $divGrid.jqxGrid('getboundrows');
-            // Persist stable row IDs and values only; grid labels and units are
-            // display metadata. Scenario nulls must survive to preserve inheritance.
-            let data = JSON.parse(JSON.stringify(rytData, ['ScId', 'TechId', 'EmisId'].concat(model.years)));
-
-            let saveData = {};
-            $.each(data, function (id, obj) {
-                if (!saveData[obj.ScId]) { saveData[obj.ScId] = []; }
-                saveData[obj.ScId].push(obj);
-                delete obj.ScId;
+            const name = $(event.currentTarget).attr('data-ps'); Html.updateCasePicker(name);
+            this.load('RYTE', null, name).catch(error => this.handleError(error));
+            Message.smallBoxConfirmation('Confirmation!', 'Model ' + name + ' selected!', 3500);
+        });
+        $('#osy-saveRYTEdata').off('click').on('click', event => {
+            event.preventDefault(); const saveData = {};
+            model.gridData[model.param].forEach(source => {
+                const row = { TechId: source.TechId, EmisId: source.EmisId };
+                model.years.forEach(year => { row[year] = source[year]; });
+                if (!saveData[source.ScId]) saveData[source.ScId] = [];
+                saveData[source.ScId].push(row);
             });
-
-            Osemosys.updateData(saveData, param, "RYTE.json")
-                .then(response => {
-                    Message.bigBoxSuccess('Model message', response.message, 3000);
-                    //sync S3
-                    if (Base.AWS_SYNC == 1) {
-                        Base.updateSync(model.casename, "RYTE.json");
-                    }
-                })
-                .catch(error => {
-                    Message.bigBoxDanger('Error message', error, null);
-                })
+            Osemosys.updateData(saveData, model.param, 'RYTE.json').then(response => {
+                Message.bigBoxSuccess('Model message', response.message, 3000);
+                if (Base.AWS_SYNC == 1) Base.updateSync(model.casename, 'RYTE.json');
+            }).catch(error => Message.bigBoxDanger('Error message', error, null));
         });
-
-        $("#osy-ryt").off('change');
-        $('#osy-ryt').on('change', function () {
-            Message.clearMessages();
-            Html.title(model.casename, model.PARAMNAMES[this.value], GROUPNAMES[model.group]);
-            model.srcGrid.root = this.value;
-            $divGrid.jqxGrid('updatebounddata');
-            model.param = this.value;
-            var configChart = $divChart.jqxChart('getInstance');
-            var tech = $("#osy-techs").val();
-            var emi = $("#osy-emis").val();
-            configChart.source.records = model.chartData[this.value][tech][emi];
-            configChart.update();
-            $('#definition').html(`${DEF[model.group][model.param].definition}`);
+        $('#osy-ryt').off('change').on('change', function () {
+            model.param = this.value; RYTE.grid.setRows(model.gridData[model.param]); RYTE.applyFilter(model);
+            Html.title(model.casename, model.PARAMNAMES[model.param], GROUPNAMES[model.group]);
+            $('#definition').html(`${DEF[model.group][model.param].definition}`); RYTE.renderChart(model);
         });
-
-        $("#osy-techs").off('change');
-        $('#osy-techs').on('change', function () {
-            var param = $("#osy-ryt").val();
-            Html.ddlEmis(model.emis[this.value], model.emis[this.value][0]['EmisId']);
-            var emi = $("#osy-emis").val();
-            var configChart = $divChart.jqxChart('getInstance');
-            configChart.source.records = model.chartData[param][this.value][emi];
-            configChart.update();
+        $('#osy-techs').off('change').on('change', function () {
+            Html.ddlEmis(model.emis[this.value], model.emis[this.value][0].EmisId); RYTE.renderChart(model);
         });
-
-        $("#osy-techNames").off('change');
-        $('#osy-techNames').on('change', function () {
-            let tech = model.techIds[this.value];
-            Html.ddlEmiNames(model.emis[tech], model.emis[tech][0]['EmisId']);
+        $('#osy-emis').off('change').on('change', () => this.renderChart(model));
+        $('#osy-techNames').off('change').on('change', function () {
+            const tech = model.techIds[this.value]; Html.ddlEmiNames(model.emis[tech], model.emis[tech][0].EmisId);
         });
-
-        $("#osy-emis").off('change');
-        $('#osy-emis').on('change', function () {
-            var param = $("#osy-ryt").val();
-            var tech = $("#osy-techs").val();
-            var configChart = $divChart.jqxChart('getInstance');
-            configChart.source.records = model.chartData[param][tech][this.value];
-            configChart.update();
+        $('#osy-openScData').off('click').on('click', event => {
+            event.preventDefault(); this.applyFilter(model, { sc: $('#osy-scenarios').val(), tech: $('#osy-techNames').val(), emis: $('#osy-emiNames').val() });
         });
-
-        $("#osy-openScData").off('click');
-        $("#osy-openScData").on('click', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            var sc = $("#osy-scenarios").val();
-            var emi = $("#osy-emiNames").val();
-            var tech = $("#osy-techNames").val();
-            Grid.applyRYTEFilter($divGrid, model.years, sc, tech, emi);
+        $('#osy-removeScData').off('click').on('click', event => {
+            event.preventDefault();
+            const sc = $('#osy-scenarios').val(), tech = $('#osy-techNames').val(), emis = $('#osy-emiNames').val();
+            model.gridData[model.param].filter(row => row.Sc === sc && row.Tech === tech && row.Emis === emis)
+                .forEach(row => model.years.forEach(year => { row[year] = null; }));
+            this.grid.setRows(model.gridData[model.param]); this.applyFilter(model); this.renderChart(model);
         });
-
-        $("#osy-removeScData").off('click');
-        $("#osy-removeScData").on('click', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            var sc = $("#osy-scenarios").val();
-            var emi = $("#osy-emiNames").val();
-            var tech = $("#osy-techNames").val();
-            var rows = $divGrid.jqxGrid('getdisplayrows');
-            $.each(rows, function (id, obj) {
-                if (obj.Sc == sc && obj.Emi == emi && obj.Tech == tech) {
-                    $.each(model.years, function (i, year) {
-                        $divGrid.jqxGrid('setcellvalue', obj.uid, year, null);
-                    });
-                    return false; // breaks
-                }
-            });
-            Grid.applyRYTEFilter($divGrid, model.years);
+        $('.switchChart').off('click').on('click', event => {
+            event.preventDefault(); const requested = $(event.currentTarget).attr('data-chartType');
+            this.chartType = requested === 'line' ? 'line' : 'bar'; this.stacked = requested === 'stackedcolumn'; this.renderChart(model);
         });
-
-        let pasteEvent = false;
-        $divGrid.bind('keydown', function (event) {
-            pasteEvent = false;
-            var ctrlDown = false, ctrlKey = 17, cmdKey = 91, vKey = 86, cKey = 67;
-            var key = event.charCode ? event.charCode : event.keyCode ? event.keyCode : 0;
-            if (key == vKey) {
-                pasteEvent = true;
-
-                setTimeout(function () {
-                    let gridData = $divGrid.jqxGrid('getboundrows');
-
-                    let param = $("#osy-ryt").val();
-                    let tech = $("#osy-techs").val();
-                    let emi = $("#osy-emis").val();
-
-                    //update grid model
-                    model.gridData[param] = gridData;
-
-                    //update chart model
-                    $.each(model.techs, function (idT, tech) {
-                        $.each(model.emis[tech.TechId], function (idT, emi) {
-                            let chartData = [];
-                            $.each(model.years, function (idY, year) {
-                                let chunk = {};
-                                chunk['Year'] = year;
-                                $.each(gridData, function (id, obj) {
-                                    if (obj.TechId == tech.TechId && obj.EmisId == emi.EmisId) {
-                                        chunk[obj.ScId] = obj[year];
-                                    }
-                                });
-                                chartData.push(chunk);
-                            });
-                            model.chartData[param][tech.TechId][emi.EmisId] = chartData;
-                        });
-                    });
-
-                    var configChart = $divChart.jqxChart('getInstance');
-                    configChart.source.records = model.chartData[param][tech][emi];
-                    configChart.update();
-                }, 500);
-            }
-        }).on('cellvaluechanged', function (event) {
-            if (!pasteEvent) {
-                Pace.restart();
-                var args = event.args;
-                var year = event.args.datafield;
-                var rowBoundIndex = args.rowindex;
-                var value = args.newvalue;
-                var techId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'TechId');
-                var emisId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'EmisId');
-                var scId = $divGrid.jqxGrid('getcellvalue', rowBoundIndex, 'ScId');
-
-                let param = $("#osy-ryt").val();
-                let tech = $("#osy-techs").val();
-                let emi = $("#osy-emis").val();
-
-                //update chart model
-                $.each(model.chartData[param][techId][emisId], function (id, obj) {
-                    if (obj.Year == year) {
-                        if (value) {
-                            obj[scId] = value;
-                        } else {
-                            obj[scId] = 0;
-                        }
-                    }
-                });
-                var configChart = $divChart.jqxChart('getInstance');
-                configChart.source.records = model.chartData[param][tech][emi];
-                configChart.update();
-
-                //update grid model
-                $.each(model.gridData[param], function (id, obj) {
-                    if (obj.TechId == techId && obj.EmisId == emisId && obj.ScId == scId) {
-                        if (value) {
-                            obj[year] = value;
-                        } else {
-                            obj[year] = 0;
-                        }
-                    }
-                });
-            }
+        $('.toggleLabels').off('click').on('click', event => { event.preventDefault(); this.labels = !this.labels; this.renderChart(model); });
+        $('#exportPng').off('click').on('click', () => {
+            if (!this.chart) return; const link = document.createElement('a'); link.download = 'RYTE.png';
+            link.href = this.chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' }); link.click();
         });
-
-        $(".switchChart").off('click');
-        $(".switchChart").on('click', function (e) {
-            e.preventDefault();
-            var configChart = $divChart.jqxChart('getInstance');
-            var chartType = $(this).attr('data-chartType');
-            configChart.seriesGroups[0].type = chartType;
-            if (chartType == 'column') {
-                configChart.seriesGroups[0].labels.angle = 90;
-            } else {
-                configChart.seriesGroups[0].labels.angle = 0;
-            }
-            configChart.update();
+        let compact = true;
+        $('#resizeColumns').off('click').on('click', () => { this.grid.fitColumns(compact ? ['Sc', 'Tech', 'Emis'] : undefined); compact = !compact; });
+        $('#xlsAll').off('click').on('click', event => {
+            event.preventDefault(); const data = JSON.parse(JSON.stringify(this.grid.visibleRows(), ['Sc', 'Tech', 'Emis'].concat(model.years)));
+            Base.prepareCSV(model.casename, data).then(response => {
+                Message.smallBoxInfo('Case study message', response.message, 3000); $('#csvDownload').trigger('click'); window.location = $('#csvDownload').attr('href');
+            }).catch(error => Message.bigBoxDanger('Error message', error, null));
         });
-
-        $(".toggleLabels").off('click');
-        $(".toggleLabels").on('click', function (e) {
-            e.preventDefault();
-            var configChart = $divChart.jqxChart('getInstance');
-            if (configChart.seriesGroups[0].type == 'column') {
-                configChart.seriesGroups[0].labels.angle = 90;
-            } else {
-                configChart.seriesGroups[0].labels.angle = 0;
-            }
-            configChart.seriesGroups[0].labels.visible = !configChart.seriesGroups[0].labels.visible;
-            configChart.update();
-        });
-
-        $("#exportPng").off('click');
-        $("#exportPng").click(function () {
-            $divChart.jqxChart('saveAsPNG', 'RYTE.png', 'https://www.jqwidgets.com/export_server/export.php');
-        });
-
-        let res = true;
-        $("#resizeColumns").off('click');
-        $("#resizeColumns").click(function () {
-            if (res) {
-                $divGrid.jqxGrid('autoresizecolumn', 'Sc');
-                $divGrid.jqxGrid('autoresizecolumn', 'Tech');
-                $divGrid.jqxGrid('autoresizecolumn', 'Emis');
-            }
-            else {
-                $divGrid.jqxGrid('autoresizecolumns');
-            }
-            res = !res;
-        });
-
-        $("#xlsAll").off('click');
-        $("#xlsAll").click(function (e) {
-            e.preventDefault();
-            $divGrid.jqxGrid('exportdata', 'xls', 'RYTE');
-        });
-
-        $("#decUp").off('click');
-        $("#decUp").on('click', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            model.d++;
-            model.decimal = 'd' + parseInt(model.d);
-            $divGrid.jqxGrid('refresh');
-        });
-
-        $("#decDown").off('click');
-        $("#decDown").on('click', function (e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            model.d--;
-            model.decimal = 'd' + parseInt(model.d);
-            $divGrid.jqxGrid('refresh');
-        });
-
-        $("#showLog").off('click');
-        $("#showLog").click(function (e) {
-            e.preventDefault();
-            $('#definition').html(`${DEF[model.group][model.param].definition}`);
-            $('#definition').toggle('slow');
-        });
+        $('#decUp').off('click').on('click', event => { event.preventDefault(); model.d = DataGrid.clampDecimals(model.d + 1); this.grid.setDecimals(model.d); });
+        $('#decDown').off('click').on('click', event => { event.preventDefault(); model.d = DataGrid.clampDecimals(model.d - 1); this.grid.setDecimals(model.d); });
+        $('#showLog').off('click').on('click', event => { event.preventDefault(); $('#definition').html(`${DEF[model.group][model.param].definition}`).toggle('slow'); });
     }
 }

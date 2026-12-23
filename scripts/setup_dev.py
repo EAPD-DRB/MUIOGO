@@ -1450,6 +1450,11 @@ def main() -> int:
         help="Reinstall demo data by deleting existing demo-data targets first.",
     )
     parser.add_argument(
+        "--demo-data-only",
+        action="store_true",
+        help="Install only the demo data and skip every other setup step.",
+    )
+    parser.add_argument(
         "--yes",
         action="store_true",
         help="Skip interactive confirmation prompts (required for non-interactive force reinstall).",
@@ -1509,6 +1514,11 @@ def main() -> int:
     print(f"  Support  : >={MIN_PYTHON[0]}.{MIN_PYTHON[1]}, <{MAX_PYTHON[0]}.{MAX_PYTHON[1]}")
     print(f"  Project  : {PROJECT_ROOT}")
     print(f"  Venv dir : {VENV_DIR}")
+
+    # Demo data without the rest of the setup, for CI and for topping up an
+    # existing checkout: the e2e tests need the CLEWs Demo case on disk.
+    if args.demo_data_only:
+        return 0 if install_demo_data(force=args.force_demo_data, yes=args.yes) else 1
 
     if args.check:
         demo_ok = True
