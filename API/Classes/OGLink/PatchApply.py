@@ -505,6 +505,12 @@ class OGLinkPatch:
 
         solve = DataFile(copy_name).run(solver, caserun_name)
         if solve.get("status_code") != "success":
+            if solve.get("no_solution"):
+                raise OGLinkPatchError(
+                    f"{solve['timer']} The copy {copy_name!r} is kept.",
+                    http=422,
+                    details={"case_copy": copy_name, "caserun": caserun_name,
+                             "no_solution": True})
             # Solver logs live in the copy's res dir; keep it for diagnosis.
             raise OGLinkPatchError(
                 f"solve did not succeed (status {solve.get('status_code')!r}); "

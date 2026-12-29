@@ -2098,6 +2098,29 @@ class DataFile(Osemosys):
                 pass
         return out, False
 
+    NO_SOLUTION = (
+        "This case has no solution: its demands and its limits cannot all be met. "
+        "The solver was not started. Look first at the demands or limits that "
+        "changed since the last run that solved."
+    )
+
+    @staticmethod
+    def _has_no_solution(cbc_exec, cbc_cwd, lpfile):
+        """Ask CBC for its first look at the problem only (a few seconds).
+
+        CBC sees there that a problem has no solution, says so, and then keeps
+        searching, which can take longer than any normal solve. The tolerance is
+        100 times looser than in the solve, so rounding in the data cannot stop
+        a problem that CBC would solve.
+        """
+        look = subprocess.run(
+            [str(cbc_exec), str(lpfile), "preT", "1e-6", "maxIt", "0", "solve"],
+            cwd=cbc_cwd,
+            capture_output=True,
+            text=True,
+        )
+        return "Presolve determined that the problem was infeasible" in (look.stdout or "")
+
     def run( self, solver, caserun, lock=None, postprocess=True ):
         """Solve previously exported inputs and return solver messages and status.
 
@@ -2200,6 +2223,18 @@ class DataFile(Osemosys):
                 
                 print("CREATINON OF LP FILE DONE (%s)! --- %s seconds --- %s" % ('reused' if lp_reused else 'rebuilt', time.time() - start_time, caserunname))
                 txtOut = txtOut + ("Creation of LP file time {:0.2f}s ({});{}".format(time.time() - start_time, 'reused' if lp_reused else 'rebuilt', '\n'))
+
+                if DataFile._has_no_solution(cbc_exec, cbc_cwd, lpfile):
+                    return {
+                        "cbc_message": "",
+                        "cbc_stdmsg": "",
+                        "glpk_message": glpk_out.stdout,
+                        "glpk_stdmsg": glpk_out.stderr,
+                        "timer": DataFile.NO_SOLUTION,
+                        "status_code": "warning",
+                        "no_solution": True,
+                        "caserun": caserunname,
+                    }
 
                 cbc_out = subprocess.run(
                     [str(cbc_exec), lpfile, "solve", "-printing", "all", "-solu", resultfile],
