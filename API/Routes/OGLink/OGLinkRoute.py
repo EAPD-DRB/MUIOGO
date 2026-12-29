@@ -46,7 +46,9 @@ def applyPatch():
     Body: {"patch": {...}} or {"patch_path": "/abs/path/clews_patch.json"},
     plus "base_caserun" (required; the caserun whose scenario set the new run
     clones), and optional "caserun_name", "copy_name", "solver" (default CBC),
-    "overwrite_copy". Solves synchronously, like /run.
+    "overwrite_copy", "add_to_copy" (solve in the existing copy "copy_name", so
+    that the runs of one coupled pair stand side by side). Solves synchronously,
+    like /run.
     """
     blocked = _blocked_cross_site()
     if blocked:
@@ -83,6 +85,7 @@ def applyPatch():
             copy_name=data.get("copy_name") or None,
             solver=data.get("solver") or "CBC",
             overwrite_copy=bool(data.get("overwrite_copy")),
+            add_to_copy=bool(data.get("add_to_copy")),
         )
     except OGLinkPatchError as exc:
         return _err(exc.message, http=exc.http, **exc.details)
