@@ -96,7 +96,8 @@ def land(tmp_path, monkeypatch):
     here = country.config_from_dict({"name": "Land", "un_code": "1", "og_repo": "og-land", "gdp_musd": 1000, "og_start_year": 2025, "power_prefix": "PLANT",
                                      "busbar_electricity": "GRID", "public_power_markers": ["WIRE"], "electricity_fuel": "WIRED", "demand_commodity": "HOMES",
                                      "use_map": {"HOMES": "electricity in homes", "WORKS": "Factories", "TRIPS": "whole economy"}})
-    out = SimpleNamespace(case=d, storage=d.parent, out=tmp_path / "out", muiogo=m, before=_files(d), baseline=1.0, loops=[], answer=0.5, og=tmp_path / "solved")
+    out = SimpleNamespace(case=d, storage=d.parent, out=tmp_path / "out", muiogo=m, before=_files(d), baseline=1.0, loops=[], answer=0.5, og=tmp_path / "solved",
+                          plan=str(tmp_path / "out/x/round2/clews/csv"), kept=[])
     out.og.mkdir()
 
     def export(c, folder, cfg):
@@ -111,13 +112,16 @@ def land(tmp_path, monkeypatch):
 
     def run_loop(args, solve_reform=None):
         out.loops.append(args)
-        return {"answer": {"gdp": [[2025, out.answer]]}, "use_these": {"round": 2, "gap_pct": 0.4, "interest_rates_points": 0.0}}
+        return {"answer": {"gdp": [[2025, out.answer]]}, "use_these": {"round": 2, "gap_pct": 0.4, "interest_rates_points": 0.0, "clews_plan": out.plan}}
+
+    def keep(url, case, copy, run, base, name, description=""):
+        out.kept.append((case, copy, run, base, name))
     for where, name, what in (
             (country, "resolve_country", lambda selector, config_file=None: here), (registry, "lookup", lambda c, **k: "entry"),
             (registry, "industries", lambda e: (INDUSTRIES, "Power")), (runtime, "export_baseline", export), (match, "rates_for", lambda *a: dict(RATES)),
             (linked, "growth_in_both", lambda *a: {"from": 2025, "to": 2026, "rows": [["Factories", 1.0, 1.5], ["homes", 1.1, 1.2]]}),
             (linked, "apply_via_muiogo", m.apply), (linked, "delete_run", m.delete), (linked, "is_running", lambda url: True),
-            (simulate, "is_running", lambda url: True), (simulate, "solve_run", lambda url, case, run, solver: m.solve(case, run)), (loop, "run_loop", run_loop),
+            (simulate, "is_running", lambda url: True), (simulate, "keep_run", keep), (simulate, "solve_run", lambda url, case, run, solver: m.solve(case, run)), (loop, "run_loop", run_loop),
             (provenance, "run_versions", lambda *a: {"linker": {"commit": "abc"}, "og_model_checkout": {"commit": "def"}, "og_env": {"ogcore": {"version": "1"}}})):
         monkeypatch.setattr(where, name, what)
     return out
@@ -309,6 +313,73 @@ def test_results_with_the_same_name_are_kept(land):
         go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "First")
     go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "First", "--replace")
     assert len(land.loops) == 2
+
+
+def test_the_final_plan_becomes_a_run_of_the_case_and_never_a_policy(land, capsys):
+    first(land)
+    assert land.kept == [("Land_linked", "Land_linked_loop", "LATER_LINKED_LOOP", "LATER_LINKED", "first")]
+    d = land.storage / "Land_linked"
+    new_run(land, "first", "GREEN")                                             # as MUIOGO does it
+    (d / "oglink/kept.json").write_text(json.dumps({"first": "SC_x"}))
+    assert simulate.run_named(d, "Green power") == "LATER_LINKED"
+    with pytest.raises(ValueError, match="has no run 'first'"):
+        simulate.run_named(d, "first")
+    land.plan = str(d / "res/SOONER_LINKED/csv")                                # they agree in the first round: that plan is there already
+    go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "At once")
+    assert len(land.kept) == 1 and json.loads((land.out / "at-once/scenario.json").read_text())["clews"]["final_plan"] == "SOONER_LINKED"
+
+
+def test_a_scenario_is_not_lost_when_muiogo_cannot_keep_its_plan(land, capsys, monkeypatch):
+    def refuse(*a, **k):
+        raise RuntimeError("the case changed")
+    monkeypatch.setattr(simulate, "keep_run", refuse)
+    d = json.loads(Path(first(land)).read_text())
+    assert "was not added to the case in MUIOGO: the case changed" in capsys.readouterr().out and d["answer"] and d["clews"]["final_plan"] == ""
+
+
+# --- the list of scenarios ------------------------------------------------------------------------------------
+
+def listed(land, *more):
+    cli.main(["scenarios", "--datastorage", str(land.storage), "--out", str(land.out), *more])
+    page = (land.out / "scenarios.html").read_text()
+    return json.loads(re.search(r"const D = (.*?), MOST = 4", page)[1])["scenarios"]
+
+
+def test_the_list_shows_every_scenario_in_plain_words(land, capsys):
+    first(land)
+    go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "Second")
+    capsys.readouterr()
+    rows = {d["name"]: d for d in listed(land)}
+    said = capsys.readouterr().out
+    assert set(rows) == {"First", "Second"} and "Plan for energy, land and water: Early start." in said and "0.7%" not in said
+    assert rows["First"]["about"].startswith("Plan for energy, land and water: Green power. Economy:")
+    assert rows["First"]["state"].endswith("differ by at most 0.4%.") and rows["First"]["again"].startswith('python -m oglink simulate --from "First"')
+
+
+def test_the_numbers_have_the_shape_of_scenario_databases(land):
+    first(land)
+    listed(land)
+    rows = [r.split(",") for r in (land.out / "scenarios.csv").read_text().splitlines()]
+    assert rows[0] == ["Model", "Scenario", "Region", "Variable", "Unit", "2025"]
+    assert rows[1] == ["Land_linked", "First", "Land", "GDP", "% change from no policy", "0.5"]
+
+
+def test_a_case_brings_its_scenarios_to_another_computer(land, tmp_path):
+    first(land)
+    land.out.rename(tmp_path / "gone")                                          # only the case was given to somebody
+    land.out.mkdir()
+    (d,) = listed(land)
+    assert d["name"] == "First" and d["figures"] and not d["pages"]
+    go(land, "--from", "First", "--name", "Again")                              # and it can be run again from the case alone
+    assert {d["name"] for d in listed(land)} == {"First", "Again"}
+
+
+def test_a_scenario_is_repeated_by_its_name(land, capsys):
+    first(land)
+    go(land, "--from", "First", "--name", "Again")
+    assert "Everything is as it was" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="did you mean First"):
+        go(land, "--from", "Frist", "--name", "Again 2")
 
 
 def test_the_same_economy_solved_again_is_known_and_another_one_is_not(tmp_path):

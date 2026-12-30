@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!--NAME--></title>
+<style>
+:root{color-scheme:light;--page:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--c0:#257de0;--c1:#f47230;--c2:#00b894;--c3:#f2a600}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--card:#191919;--ink:#efefef;--soft:#a6a6a6;--line:#303030;--c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:22px auto 40px;padding:0 18px}
+h1{font-size:22px;font-weight:600;margin:0}h2{font-size:16px;font-weight:600;margin:28px 0 2px}h3{font-size:15px;font-weight:600;margin:0}
+p{margin:4px 0 0}.soft{color:var(--soft)}
+#main{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin-top:12px}
+figure{position:relative;margin:0;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 12px 8px}
+figure svg{display:block;width:100%;height:auto;max-width:520px}
+figure a{position:absolute;top:6px;right:9px;color:var(--soft);text-decoration:none;font-size:14px;opacity:0}figure:hover a,figure a:focus{opacity:1}
+section{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:12px;align-items:stretch}
+section p{font-size:13px}.way{color:var(--soft);font-size:12px!important}
+h3 i{display:inline-block;width:22px;height:22px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--card);font:600 12px/22px system-ui;text-align:center}
+.numbers{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.numbers b,.numbers span{display:block}.numbers span{color:var(--soft);font-size:11.5px}.numbers table{margin-top:14px;width:100%;border-collapse:collapse}
+.numbers td{padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.numbers td+td{text-align:right;white-space:nowrap;padding-left:8px}
+#adds{border-collapse:collapse;margin-top:10px;width:100%;max-width:760px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+#adds th{text-align:left;font-weight:500}#adds td,#adds th{padding:7px 12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}#adds tr:last-child th,#adds tr:last-child td{font-weight:600}
+.bar{display:inline-block;position:relative;width:110px;height:10px;margin-right:10px;vertical-align:-1px;background:linear-gradient(var(--soft),var(--soft)) 50% 0/1px 100% no-repeat}.bar b{position:absolute;top:0;height:10px;background:var(--c0)}
+text{font-family:inherit;fill:var(--soft);font-size:11px;font-variant-numeric:tabular-nums}.t{fill:var(--ink);font-size:13px;font-weight:600}.v{fill:var(--ink)}
+.g{stroke:var(--line)}.z{stroke:var(--soft)}.h:hover{fill:var(--ink);fill-opacity:.07}
+.l0{fill:none;stroke:var(--c0);stroke-width:2}.l1{fill:none;stroke:var(--c1);stroke-width:2}.l2{fill:none;stroke:var(--c2);stroke-width:2}.l3{fill:none;stroke:var(--c3);stroke-width:2}
+.b0{fill:var(--c0)}.b1{fill:var(--c1)}.b2{fill:var(--c2)}.b3{fill:var(--c3)}
+@media(max-width:860px){section{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1><!--NAME--></h1>
+<p><!--ABOUT--></p>
+<p class="soft">Every figure compares the country with this scenario and without it. <!--STATE--></p>
+<div id="main"><!--MAIN--></div>
+<h2>How the two models affect each other here</h2>
+<p class="soft">Left: what one model sends. Right: what the other model then does, with all connections working together.</p>
+<!--NINE-->
+<!--OFF-->
+<!--ADDS-->
+<p class="soft" style="margin-top:24px">All numbers are in <a href="results.csv">results.csv</a>, and each figure is a file in <a href="figures/">figures</a>. <a href="loop.html">How the two models came to agree</a>.</p>
+</main>
+</body>
+</html>

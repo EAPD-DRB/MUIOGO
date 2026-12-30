@@ -64,6 +64,12 @@ def delete_run(base_url, case, run, timeout_s=600):
     return _ask(base_url, "deleteCaseRun", {"casename": case, "caserunname": run, "resultsOnly": False}, timeout_s)
 
 
+def keep_run(base_url, case, copy_name, run, base_run, name, description="", timeout_s=1800):
+    """A run of the loop's copy becomes a run of the case itself."""
+    return _ask(base_url, "oglink/keepRun", {"case": case, "copy_name": copy_name, "caserun": run, "base_caserun": base_run, "name": name,
+                                             "description": description}, timeout_s)
+
+
 def is_running(base_url) -> bool:
     try:
         with urllib.request.urlopen(f"{base_url.rstrip('/')}/oglink/status", timeout=20) as response:

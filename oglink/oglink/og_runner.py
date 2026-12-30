@@ -636,6 +636,21 @@ def describe(a):
                    "concordance": _discover_concordance(a.og_package, p.M)}, f)
 
 
+def _settings_in_words(p, changes) -> list:
+    """What a reform changes, by the names OG-Core gives its settings: "Corporate income tax rate 0.25 -> 0.2"."""
+    import ogcore
+    with open(os.path.join(os.path.dirname(ogcore.__file__), "default_parameters.json"), encoding="utf-8") as f:
+        titles = {k: v["title"] for k, v in json.load(f).items() if isinstance(v, dict) and v.get("title")}
+    out = []
+    for k, new in ((k, og_changes._unpack(v)) for k, v in changes.items() if k in titles):
+        try:
+            a, b = (np.unique(np.round(np.asarray(x, dtype=float), 10)) for x in (getattr(p, k), new))
+        except (TypeError, ValueError):
+            a = b = ()
+        out.append(titles[k].rstrip(". ") + (f" {a[0]:g} \u2192 {b[0]:g}" if len(a) == len(b) == 1 else ""))
+    return out or list(changes)                         # settings that OG-Core works out itself have no name
+
+
 def _own_reform(a, p, run):
     """What the user's own reform of the OG model changes, for the link to build on: ``og_changes.json`` (the settings),
     ``start_params.npz`` (the model with them, before the link's changes) and, from a solved reform, ``start_solution.npz``
@@ -671,6 +686,8 @@ def _own_reform(a, p, run):
         return []
     with open(to["og_changes.json"], "w", encoding="utf-8") as f:
         json.dump(changes, f)
+    with open(os.path.join(a.out_dir, "og_changes_in_words.json"), "w", encoding="utf-8") as f:
+        json.dump(_settings_in_words(p, changes), f)
     serde.save_params_npz(to["start_params.npz"], og_changes.put(copy.deepcopy(p), changes))
     print(f"[og_runner] the OG reform changes: {', '.join(changes)}", file=sys.stderr)
     return list(changes)

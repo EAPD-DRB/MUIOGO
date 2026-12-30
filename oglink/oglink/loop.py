@@ -122,17 +122,17 @@ def power_plants(country, case_dir, csv_dir) -> tuple:
 
 TO_THE_ECONOMY, THE_ECONOMY, TO_CLEWS = "CLEWS \u2192 economy", "What the economy does", "Economy \u2192 CLEWS"
 ROWS = [                                                    # group, row, name, unit, digits, only shown when it is on
-    (TO_THE_ECONOMY, "plants", "Power plants", "GW", 1, False),
-    (TO_THE_ECONOMY, "service_costs", "Cost of the plan", "bn $", 1, False),
-    (TO_THE_ECONOMY, "power_build", "Plants and lines", "bn $", 1, False),
-    (TO_THE_ECONOMY, "power_capital", "Equipment only", "bn $", 1, False),
-    (TO_THE_ECONOMY, "who_pays", "Paid by the budget", "bn $", 1, True),
+    (TO_THE_ECONOMY, "plants", "Power plants in the plan", "GW", 1, False),
+    (TO_THE_ECONOMY, "service_costs", "Cost of the plan, a year", "bn $", 1, False),
+    (TO_THE_ECONOMY, "power_build", "Spent on plants and lines", "bn $", 1, False),
+    (TO_THE_ECONOMY, "power_capital", "of that, to build them", "bn $", 1, False),
+    (TO_THE_ECONOMY, "who_pays", "Paid by the public budget", "bn $", 1, True),
     (TO_THE_ECONOMY, "carbon_payments", "Carbon payments", "bn $", 1, True),
-    (TO_THE_ECONOMY, "health", "Cleaner air", "lives", 0, True),
-    (THE_ECONOMY, "price", "Electricity price", "%", 1, False),
+    (TO_THE_ECONOMY, "health", "Lives saved, cleaner air", "a year", 0, True),
+    (THE_ECONOMY, "price", "Electricity price, homes", "%", 1, False),
     (THE_ECONOMY, "gdp", "GDP", "%", 2, False),
-    (TO_CLEWS, "emit_demand", "Homes' electricity", "%", 1, False),
-    (TO_CLEWS, "emit_interest_rate", "Cost of capital", "points", 2, False)]
+    (TO_CLEWS, "emit_demand", "Electricity homes use", "%", 1, False),
+    (TO_CLEWS, "emit_interest_rate", "Interest rate", "points", 2, False)]
 
 
 def carried(record, last_year) -> dict:

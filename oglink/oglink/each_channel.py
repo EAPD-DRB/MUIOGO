@@ -80,11 +80,15 @@ def changes(ctx) -> dict:
     T, b, r = int(ctx.og_reform.T), ctx.base_tpi, ctx.reform_tpi
     ports = ctx.concordance
     industry, good = (getattr(ports, k, None) for k in ("energy_industry_index", "energy_good_index"))
-    wanted = [("GDP", "Y", 0), ("what people spend", "C", 0), ("price of electricity", "p_m", industry),
-              ("electricity in homes", "C_i", good)]
+    wanted = [("GDP", "Y", 0), ("what people spend", "C", 0), ("price homes pay for electricity", "p_i", good),
+              ("price the electricity industry charges", "p_m", industry), ("electricity in homes", "C_i", good)]
     column = lambda tpi, k, i: np.asarray(tpi[k], dtype=float)[:T].reshape(T, -1)[:, i]
-    return {what: 100.0 * (column(r, k, i) / column(b, k, i) - 1.0)
-            for what, k, i in wanted if i is not None and k in b and k in r}
+    out = {what: 100.0 * (column(r, k, i) / column(b, k, i) - 1.0)
+           for what, k, i in wanted if i is not None and k in b and k in r}
+    if "cons_tax_revenue" in b and "cons_tax_revenue" in r:             # GDP at the prices people pay, as everywhere else
+        gdp = [column(t, "Y", 0) + column(t, "cons_tax_revenue", 0) for t in (r, b)]
+        out["GDP"] = 100.0 * (gdp[0] / gdp[1] - 1.0)
+    return out
 
 
 def parts(results) -> list:

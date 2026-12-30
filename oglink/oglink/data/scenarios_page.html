@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenarios</title>
+<style>
+:root{color-scheme:light;--page:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--c0:#257de0;--c1:#f47230;--c2:#00b894;--c3:#f2a600}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--card:#191919;--ink:#efefef;--soft:#a6a6a6;--line:#303030;--c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:20px auto;padding:0 16px}
+h1{font-size:18px;font-weight:600;margin:0}h2{font-size:13px;font-weight:600;margin:22px 0 6px}
+p{margin:0}.soft{color:var(--soft)}
+#charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin-top:14px}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:11px 12px 9px;min-width:0}
+.chart>b{display:block;font-weight:600;font-size:14px}.chart>span{color:var(--soft);font-size:12px}
+.chart svg{display:block;width:100%;height:auto;margin-top:8px;touch-action:none}
+svg text{fill:var(--soft);font-size:11px;font-variant-numeric:tabular-nums}
+.read{margin-top:6px;font-size:12.5px;font-variant-numeric:tabular-nums}.read p{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:6px;align-items:center}
+.read i{width:10px;height:3px;border-radius:2px}.read span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.read .soft{display:block;font-size:11.5px}
+.one{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-top:6px}
+.one>div:first-child{display:grid;grid-template-columns:26px minmax(0,1fr) 88px 128px 24px;gap:10px;align-items:center;padding:8px 11px}
+.one label{display:contents;cursor:pointer}
+.box{appearance:none;width:16px;height:16px;margin:0;border:1.5px solid var(--soft);border-radius:4px;cursor:pointer}
+.box:checked{background:var(--mine);border-color:var(--mine)}
+.box:focus-visible,button:focus-visible{outline:2px solid var(--c0);outline-offset:2px}
+.name{font-weight:600}.what{color:var(--soft);font-size:12px;overflow-wrap:anywhere}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
+.more{border:0;padding:2px 6px;color:var(--soft)}
+.in{border-top:1px solid var(--line);padding:9px 11px 11px 47px;font-size:12px;display:grid;gap:8px}
+.in ul{margin:2px 0 0;padding-left:16px}.in code{display:block;overflow-wrap:anywhere;font-size:11.5px;color:var(--soft);margin-bottom:4px}
+.head{display:grid;grid-template-columns:26px minmax(0,1fr) 88px 128px 24px;gap:10px;padding:0 12px;font-size:11.5px;color:var(--soft)}
+a{color:var(--c0)}#foot{margin:18px 0 30px;font-size:11.5px;color:var(--soft)}
+@media(max-width:560px){.one>div:first-child,.head{grid-template-columns:22px minmax(0,1fr) 62px 62px 20px;gap:7px}.in{padding-left:12px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Scenarios</h1>
+<p class="soft" id="sub"></p>
+<div id="charts"></div>
+<div id="list"></div>
+<p id="foot"></p>
+</main>
+<script>
+"use strict";
+const D = /*DATA*/null, MOST = 4, NS = "http://www.w3.org/2000/svg", $ = id => document.getElementById(id);
+const make = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const el = (tag, at, into, text) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; into.append(e); return e; };
+const all = D.scenarios, color = {}, open = new Set(), done = s => s.figures.length > 0;
+all.filter(done).slice(0, 2).forEach((s, i) => { color[all.indexOf(s)] = i; });                       // a scenario keeps its colour while it is chosen
+const say = (v, d, u) => { const x = +(+v).toFixed(d); return (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toLocaleString("en", {minimumFractionDigits: d, maximumFractionDigits: d}) + u; };
+const step = (lo, hi) => { const raw = (hi - lo) / 3 || 1, p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= raw * .999); };
+
+function chart(title, chosen) {
+  const lines = chosen.map(i => ({i, f: all[i].figures.find(f => f.title === title)})).filter(l => l.f).map(l => ({...l, path: l.f.series[0][1]}));
+  const {unit, digits, suffix} = lines[0].f, box = make("div", null, "chart"), read = make("div", null, "read"), W = 300, H = 140, R = 16, T = 8, B = 18;
+  box.append(make("b", title), make("span", unit));
+  const v = [0, ...lines.flatMap(l => l.path.map(p => p[1]))], s = step(Math.min(...v), Math.max(...v)), lo = Math.floor(Math.min(...v) / s + 1e-9) * s, hi = Math.max(Math.ceil(Math.max(...v) / s - 1e-9) * s, lo + s);
+  const few = Math.max(0, ...[...Array(5).keys()].filter(k => k && Math.abs(s * 10 ** (k - 1) % 1) > 1e-6 && Math.abs(s * 10 ** (k - 1) % 1 - 1) > 1e-6)), names = []; for (let t = lo; t <= hi + s / 1e6; t += s) names.push([t, say(t, few, suffix)]);
+  const L = 10 + 6.7 * Math.max(...names.map(n => n[1].length)), years = [...new Set(lines.flatMap(l => l.path.map(p => p[0])))].sort((a, b) => a - b), last = years[years.length - 1], svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img"}, box);
+  const x = y => L + (y - years[0]) / (last - years[0] || 1) * (W - L - R), at = n => T + (hi - n) / (hi - lo) * (H - T - B);
+  for (const [t, name] of names) { const zero = Math.abs(t) < s / 1e6; el("line", {x1: L, x2: W - R, y1: at(t), y2: at(t), stroke: zero ? "var(--soft)" : "var(--line)"}, svg); el("text", {x: L - 5, y: at(t) + 4, "text-anchor": "end"}, svg, name); }
+  for (const y of years.filter(y => y % 10 === 0)) el("text", {x: x(y), y: H - 3, "text-anchor": "middle"}, svg, y);
+  for (const l of lines) el("path", {d: l.path.map(([y, n], k) => (k ? "L" : "M") + x(y).toFixed(1) + " " + at(n).toFixed(1)).join(""), fill: "none", stroke: `var(--c${color[l.i]})`, "stroke-width": 2, "stroke-linejoin": "round"}, svg);
+  const mark = el("line", {y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden"}, svg), home = D.year ?? last;
+  const tell = year => read.replaceChildren(make("span", `In ${year}`, "soft"), ...lines.map(l => { const p = make("p"), sw = make("i"), n = l.path.find(q => q[0] === year); sw.style.background = `var(--c${color[l.i]})`; p.append(sw, make("span", all[l.i].name), make("b", n ? say(n[1], digits, suffix) : "")); return p; }));
+  svg.setAttribute("aria-label", `${title}, ${unit}, in ${home}: ` + lines.map(l => { const n = l.path.find(q => q[0] === home); return `${all[l.i].name} ${n ? say(n[1], digits, suffix) : "no value"}`; }).join("; "));
+  svg.onpointermove = e => { const r = svg.getBoundingClientRect(), m = (e.clientX - r.left) / r.width * W, y = years.reduce((a, b) => Math.abs(x(b) - m) < Math.abs(x(a) - m) ? b : a); mark.setAttribute("x1", x(y)); mark.setAttribute("x2", x(y)); mark.setAttribute("visibility", "visible"); tell(y); };
+  svg.onpointerleave = () => { mark.setAttribute("visibility", "hidden"); tell(home); };
+  tell(home); box.append(read); return box;
+}
+
+function copy(text, label) { const b = make("button", label); b.onclick = async () => { try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { b.textContent = "Select the text above and copy it"; } setTimeout(() => b.textContent = label, 1800); }; return b; }
+
+function details(s) {
+  const box = make("div", null, "in"), part = (head, ...what) => { const d = make("div"); d.append(make("b", head), ...what); box.append(d); };
+  for (const [head, says] of Object.entries(s.words)) { const ul = make("ul"); says.forEach(t => ul.append(make("li", t))); part(head, ul); }
+  if (s.results) part("Its folder", make("code", s.results)); else part("Its folder", make("p", "Not on this computer. The numbers above came with the case. Run it again for the rest.", "soft"));
+  part("Run it again, or change one part", make("code", s.again), copy(s.again, "Copy command"));
+  const v = Object.entries(s.versions).map(([k, t]) => `${k} ${String(t).split(" ").map(w => /^[0-9a-f]{40}$/.test(w) ? w.slice(0, 7) : w).join(" ")}`).join(", ");
+  box.append(make("p", [s.state, s.when && `Run on ${s.when}`, v && `with ${v}`].filter(Boolean).join(" ") + ".", "soft")); return box;
+}
+
+function draw() {
+  const chosen = Object.keys(color).map(Number).sort((a, b) => color[a] - color[b]), titles = [...new Set(chosen.flatMap(i => all[i].figures.map(f => f.title)))];
+  $("sub").textContent = (chosen.length ? "Every figure compares the country with a scenario and without it. " : "") + `Tick up to ${MOST} scenarios to set them side by side.`;
+  $("charts").replaceChildren(...titles.map(t => chart(t, chosen)));
+  const list = $("list"); list.replaceChildren(); let home = null;
+  all.map((s, i) => [s, i]).sort((a, b) => a[0].case.localeCompare(b[0].case) || a[1] - b[1]).forEach(([s, i]) => {
+    if (s.case !== home) { home = s.case; list.append(make("h2", `Case ${home}`)); const h = make("div", null, "head"); h.append(make("span"), make("span"), make("span", `GDP in ${D.year}`, "num"), make("span", `Electricity price`, "num"), make("span")); list.append(h); }
+    const one = make("div", null, "one"), top = make("div"), label = make("label"), box = make("input", null, "box"), text = make("div"), more = make("button", open.has(i) ? "\u25B4" : "\u25BE", "more");
+    box.type = "checkbox"; box.checked = i in color; box.disabled = !done(s) || (!(i in color) && chosen.length >= MOST); if (i in color) box.style.setProperty("--mine", `var(--c${color[i]})`);
+    box.onchange = () => { if (i in color) delete color[i]; else color[i] = [0, 1, 2, 3].find(c => !Object.values(color).includes(c)); draw(); };
+    text.append(make("p", s.name, "name"), make("p", done(s) ? s.about : `${s.about} ${s.state}`, "what")); label.append(box, text);
+    if (s.pages.Results) { const a = make("a", "Results"); a.href = s.pages.Results; const p = make("p"); p.append(a); text.append(p); }
+    more.setAttribute("aria-label", "Details of " + s.name); more.setAttribute("aria-expanded", open.has(i)); more.onclick = () => { open.has(i) ? open.delete(i) : open.add(i); draw(); };
+    top.append(label, make("span", s.values[0], "num"), make("span", s.values[1], "num"), more); one.append(top); if (open.has(i)) one.append(details(s)); list.append(one);
+  });
+}
+$("foot").textContent = `Written ${D.written}. The numbers are in scenarios.csv beside this page. To bring it up to date: python -m oglink scenarios`;
+draw();
+</script>
+</body>
+</html>

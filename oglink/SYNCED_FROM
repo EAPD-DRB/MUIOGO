@@ -1,3 +1,3 @@
 The linker in this folder is released from https://github.com/marcelolafleur/ogclews-link
-commit 722afb3370a02951a7e7f7387a5fe04235cd0d8a
+commit bc2957447702296cd05a09b788169fd2a79e5a67
 Change it there, then copy it here with that repo's scripts/sync_to_muiogo.py.

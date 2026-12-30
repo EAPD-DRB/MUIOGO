@@ -415,9 +415,16 @@ def main(argv=None, *, solve_reform=None):
     sc.add_argument("--rebuild-baseline", action="store_true")
     sc.add_argument("--out", default="./oglink_runs/scenarios")
 
-    from . import linked, simulate  # the linked baseline: connect once, then simulate
+    from . import (  # the linked baseline: connect once, then simulate
+        linked,
+        results,
+        scenarios,
+        simulate,
+    )
     linked.add_command(sub)
     simulate.add_command(sub)
+    scenarios.add_command(sub)
+    results.add_command(sub)
     from . import preflight as report
     report.add_command(sub)
 
@@ -487,6 +494,11 @@ def main(argv=None, *, solve_reform=None):
         try:
             return linked.connect(args) if args.cmd == "connect" else simulate.simulate(args, solve_reform=solve_reform)
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, ModelNotInstalledError) as exc:
+            raise SystemExit(str(exc)) from exc
+    if args.cmd in ("scenarios", "results"):
+        try:
+            return (scenarios if args.cmd == "scenarios" else results).show(args)
+        except (OSError, ValueError, KeyError) as exc:
             raise SystemExit(str(exc)) from exc
     if args.cmd == "check":
         return _check_clews(args)

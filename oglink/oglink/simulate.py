@@ -23,10 +23,12 @@ from . import (
     linked,
     loop,
     registry,
+    results,
     runtime,
+    scenarios,
 )
 from .fixes import fix, nearest
-from .muiogo_client import is_running, solve_run
+from .muiogo_client import is_running, keep_run, solve_run
 from .scenario import _money, _parts, _said_by, cheaper_equipment, tell
 
 FILE = "scenario.json"
@@ -67,6 +69,8 @@ class Checked:
 
 def asked(args) -> Scenario:
     """The scenario of a command line. With ``--from``, the file answers what the command line leaves out."""
+    if args.repeat and not os.path.isfile(args.repeat):
+        args.repeat = scenarios.named(args.repeat, args.datastorage, args.out)
     before = read(args.repeat) if args.repeat else None
     old = before or {"clews": {}, "og": {}, "who_pays": {}}
 
@@ -121,8 +125,10 @@ def _option(name) -> str:
 def run_named(case_dir, name) -> str:
     """A run of the case by its own name, or by the name of its policy's scenario when one run has it."""
     names = {x["ScenarioId"]: x["Scenario"] for x in clews_case.read_json(case_dir / "genData.json").get("osy-scenarios", [])}
+    kept = case_dir / "oglink/kept.json"                                # the final plans of scenarios are answers, not policies
+    answers = clews_case.read_json(kept) if kept.is_file() else {}
     runs = {r["Case"]: [names.get(x["ScenarioId"]) for x in r["Scenarios"] if x.get("Active")][-1:]
-            for r in clews_case.read_json(case_dir / "view/resData.json").get("osy-cases", [])}
+            for r in clews_case.read_json(case_dir / "view/resData.json").get("osy-cases", []) if r["Case"] not in answers}
     if name in runs:
         return name
     same = [r for r in (name + linked.ENDING,) if r in runs] or [r for r, last in runs.items() if last == [name]]
@@ -160,6 +166,20 @@ def policy_changes(base_csv, policy_csv) -> dict:
     return out
 
 
+def _short(found, reform) -> dict:
+    """The policy on each side in a few words: what the modeller wrote about it in the CLEWS case, and what the reform changes."""
+    out, run = {}, found.scenario.policy_run
+    if run:
+        order, shared = (clews_case.read_active_scenario_order(found.case_dir, r) for r in (run, found.record["base_run"]))
+        own = [x for x in clews_case.read_json(found.case_dir / "genData.json").get("osy-scenarios", []) if x["ScenarioId"] in order and x["ScenarioId"] not in shared]
+        words = [(x.get("Desc") or x["Scenario"]).strip().rstrip(".") for x in own]
+        if words:
+            out["clews"] = ", and ".join(words)
+    if reform.is_file():
+        out["economy"] = ", ".join(clews_case.read_json(reform))
+    return out
+
+
 def _record(found, args, baseline_dir) -> dict:
     """Everything that repeats this scenario, without its answer."""
     from .country import as_entry
@@ -170,7 +190,7 @@ def _record(found, args, baseline_dir) -> dict:
         "clews": {"case": s.case, "base_run": found.record["base_run"], "policy_run": s.policy_run, "changes": found.policy},
         "og": {"baseline": _baseline(found, args), "reform": s.og_reform or (s.before or {}).get("og", {}).get("reform"),
                "changes": clews_case.read_json(own) if own.is_file() else {}},
-        "who_pays": s.choices,
+        "policy": _short(found, own.with_name("og_changes_in_words.json")), "who_pays": s.choices, "in_words": found.says,
         "settings": {"country": as_entry(found.country), "linker": _linker(args, s), "close_enough": args.close_enough, "rounds": args.rounds,
                      "solver": args.solver},
         "started_from": {"clews_base_run": linked.mark_of_inputs(found.country.scenario.base_dir), "og_baseline": linked.mark_of_baseline(baseline_dir),
@@ -406,10 +426,33 @@ def simulate(args, *, solve_reform=None):
     record["answer"] = {row: {str(y): v for y, v in path} for row, path in end["answer"].items()}
     record["agreed"] = {k: end["use_these"][k] for k in ("round", "gap_pct", "interest_rates_points")}
     _write(kept, record)
-    print(f"  the scenario: {kept}\n  to repeat it: python -m oglink simulate --from {kept}")
+    try:
+        record["figures"] = results.write(out)["compare"]
+        _write(kept, record)
+        print(f"  the results:  {(out / 'results.html').as_uri()}")
+    except Exception as exc:  # noqa: BLE001 -- the scenario is solved and kept; its page can be made again
+        print(f"  The page with the results was not made ({type(exc).__name__}: {exc}). To try again: python -m oglink results {out}")
+    record["clews"]["final_plan"] = _keep_plan(s, args, found, end)
+    _write(kept, record)
+    scenarios.keep_card(found.case_dir, record, out)
+    print(f"  the scenario: {kept}\n  to repeat it: python -m oglink simulate --from {kept}\n  all of them:  python -m oglink scenarios")
     if s.before and s.before.get("answer"):
         print(compare(s.before["answer"], record["answer"]))
     return record
+
+
+def _keep_plan(s, args, found, end) -> str:
+    """The run in MUIOGO that holds the plan on which the two models agree. The loop makes its next plan over the last one."""
+    policy = s.policy_run or found.record["base_run"]
+    if Path(end["use_these"]["clews_plan"]).parent.name != "clews":     # they agreed on the plan of the policy run itself
+        return policy
+    try:
+        keep_run(args.muiogo_url, s.case, f"{s.case}_loop", f"{policy}_LOOP", policy, s.slug, f"Final plan of the coupled scenario {s.name}")
+    except RuntimeError as exc:                                         # the results are in the scenario's folder all the same
+        print(f"  The final plan was not added to the case in MUIOGO: {exc}")
+        return ""
+    print(f"  in MUIOGO:    the run {s.slug} of the case {s.case} is the final plan")
+    return s.slug
 
 
 def _solve_if_new(s, args, case_dir) -> None:
@@ -436,7 +479,7 @@ def add_command(sub):
     p.add_argument("--budget-money", nargs="+", default=None, metavar="CHOICE", help=f"where the budget finds that money: {choices}; or a mix, such as "
                    f'"{connections.TRANSFERS}=60" "{connections.WORKS}=40"')
     p.add_argument("--carbon-money", nargs="+", default=None, metavar="CHOICE", help="who gets the money of a carbon price in CLEWS: the same choices")
-    p.add_argument("--from", dest="repeat", default=None, metavar="FILE", help=f"repeat the scenario in this {FILE}. Another option beside it changes that one "
+    p.add_argument("--from", dest="repeat", default=None, metavar="NAME", help=f"repeat a scenario: its name, or its {FILE}. Another option beside it changes that one "
                    f"part; '{NONE}' takes a part out")
     p.add_argument("--name", default=None, help="a name for the scenario and its folder")
     p.add_argument("--dry-run", action="store_true", help="only say what happens in each model and what is missing")
