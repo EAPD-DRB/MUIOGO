@@ -32,8 +32,9 @@ Rules (docs: .claude/OGLINK-HANDOFF.md):
   * The generated datafile is the structure guard: it is generated before and
     after the patch, and a row that appears or disappears is a reported finding,
     not something to patch around. One kind of new row is expected: the
-    generator leaves out a technology whose yearly values are all the default,
-    so the first limit set for it adds its row.
+    generator leaves out a technology or an emission whose yearly values are all
+    the default, so the first limit or the first emissions penalty set for it
+    adds its row.
 """
 import random
 import shutil
@@ -69,6 +70,8 @@ SUPPORTED_GROUPS = {
 # One row per scenario and no years: RT has a column for each technology, R a
 # single "value" for the region.
 ONE_ROW_GROUPS = {"RT": "tech", "R": None}
+# Where a first value may add a row to the datafile (see the structure guard above).
+ROWS_LEFT_OUT = ("RYT", "RYE")
 REGION = "RE1"  # the one region the datafile generator writes
 
 # Friendly names the link may use, on top of raw ids ("SAD") and the
@@ -366,8 +369,9 @@ class OGLinkPatch:
         """Rows that appeared or disappeared although the patch did not ask for
         it: see the structure guard above."""
         params = File.readParamFile(Path(Config.DATA_STORAGE, "Parameters.json"))
-        names = {e["id"]: e["name"] for e in params["RYT"]}
-        asked = {(names[i["param"]], i["code"]) for i in plan.get("RYT", [])}
+        names = {e["id"]: e["name"] for dim in ROWS_LEFT_OUT for e in params[dim]}
+        asked = {(names[i["param"]], i["code"])
+                 for dim in ROWS_LEFT_OUT for i in plan.get(dim, [])}
         # the first row of a parameter brings its two heading lines
         empty = {name for name, _ in asked if not before[name, "[RE1,*,*]:"]}
         return sorted({f"{name} {word}" for (name, word), n in (after - before).items()

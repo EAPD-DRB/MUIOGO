@@ -149,6 +149,16 @@ def test_a_copy_of_a_copy_starts_with_no_runs_of_its_own(case, client):
     assert [p.stem for p in (case / "Second/oglink/applied").iterdir()] == ["BASE_3"]
 
 
+def test_the_first_carbon_price_of_a_case_reaches_the_solver(case, client):
+    """The generator writes no row for an emission without a price, so the first price adds one."""
+    assert ask(client, [rate("SOLAR", 0.1)], copy_name="Pair", caserun_name="BASE_2")[0] == 200
+    price = [{"group": "EmissionsPenalty", "code": "CO2e", "year": y, "value": v, "scenario": "POLICY"} for y, v in ((2030, 10), (2031, 12.5))]
+    status, out = ask(client, price, "POLICY_RUN", copy_name="Pair", caserun_name="P", add_to_copy=True)
+    assert status == 200, out
+    assert in_datafile(case, "Pair", "P", "EmissionsPenalty", "CO2e") == [10, 12.5]
+    assert "CO2e" not in (case / "Pair/res/BASE_2/data.txt").read_text().split("param EmissionsPenalty ", 1)[1].split("\n;", 1)[0]
+
+
 def test_a_new_demand_row_is_still_a_changed_structure(case, client):
     """A final use that had no demand: only a technology's limits may add a row."""
     status, out = ask(client, [{"group": "Demand", "code": "FINAL", "year": 2030, "value": 5}], copy_name="Pair")
