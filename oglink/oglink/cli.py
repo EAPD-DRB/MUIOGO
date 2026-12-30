@@ -1,7 +1,7 @@
 """Command-line runner: the management surface for the channel framework.
 
   python -m oglink list                 # named experiments
-  python -m oglink channels             # the channel functions + direction
+  python -m oglink channels             # the nine connections, and the older experiments
   python -m oglink run clean_incidence  # build baseline, apply channels, solve, report
   python -m oglink run coupled --out ./runs
   python -m oglink run coupled --each-channel   # and what each channel adds
@@ -435,7 +435,7 @@ def main(argv=None, *, solve_reform=None):
     ck.add_argument("--clews-reform", default=None, help="csv folder of the policy run (default: the base run)")
 
     sub.add_parser("list", help="list named experiments")
-    sub.add_parser("channels", help="list registered channels")
+    sub.add_parser("channels", help="the nine connections between the two models, and the older experiments")
 
     mp = sub.add_parser("models", help="manage the installed OG-model register")
     msub = mp.add_subparsers(dest="models_cmd")
@@ -516,14 +516,18 @@ def main(argv=None, *, solve_reform=None):
     if args.cmd == "channels":
         import inspect
 
-        from . import channels
+        from . import channels, results
+        print("The nine connections. `simulate` uses each one the scenario needs:\n")
+        for i, ((title, way, what), ident) in enumerate(zip(results.NINE, results.IDS), 1):
+            print(f"  {i} {title:21} {way:16}  {what}  [{ident}]")
+        print("\nOlder experiments, one at a time with `run` (`list` names them):\n")
         for name in (n for n in dir(channels) if not n.startswith("_")):
             fn = getattr(channels, name)
             if not (callable(fn) and getattr(fn, "__module__", "") == channels.__name__):
                 continue
             direction = "og->clews" if name.startswith("emit_") else "clews->og / policy"
             doc = (inspect.getdoc(fn) or "").splitlines()
-            print(f"{name:20} {direction:18} {doc[0] if doc else ''}")
+            print(f"  {name:20} {direction:18} {doc[0] if doc else ''}")
         return
     if args.cmd == "models":
         from . import discovery, models

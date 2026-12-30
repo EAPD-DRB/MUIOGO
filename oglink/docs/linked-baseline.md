@@ -30,20 +30,26 @@ of the linked case, because their results no longer fit. `connect` never writes 
 
 ### Is it calibrated?
 
-Not fully, and `connect` says where not. It prints how much each thing grows in the two baselines. For the Philippines, v36, 2025 to 2050:
+Not fully, and `connect` says where not. It prints how much each thing grows in the two baselines and changes neither, because a gap can have three
+causes: a real difference (trucks that change to another fuel), a weak number in CLEWS, or a weak number in the economy. Only a person can say which.
 
-| 2 = twice as much | CLEWS | OG |
-|---|---|---|
-| the power sector, in dollars | 3.2 | 3.1 |
-| electricity, all of it | 4.3 | 3.05 |
-| electricity in homes | 3.2 | 3.0 |
-| farming | 1.4 | 3.1 |
+The link sends *changes* against the baseline, so a difference in level mostly drops out. It stays in the weight of a plan: the plan's extra dollars are
+divided by what the economy's industry sells in the same year.
 
-The link sends changes against the baseline, not the baseline itself, so a difference in level mostly drops out. It stays in the *weight* of a
-policy: extra dollars in CLEWS are divided by the economy's sales in the same year. That is why the first row is in dollars.
+### Which gaps matter for which plan
 
-`connect` does not repair a gap. A gap can be real (trucks that change to electricity), and then the other model has to know about it. Or one of
-the two has the weaker number.
+For the Philippines, v36, 2050 against 2025:
+
+| | CLEWS | Economy | Matters for | What it does to the answer | Who repairs it |
+|---|---|---|---|---|---|
+| The power sector, in dollars | 3.2x | 3.1x | plans for power | nothing, they agree | nobody |
+| All electricity | 4.3x | 3.05x | nothing by itself | the difference is cooking and hydrogen for vehicles, a choice of the CLEWS plan | whoever keeps the CLEWS case: is that plan meant? |
+| Farming | 1.4x | 3.1x | plans for food, land and water | the plan's cost falls on a farm sector that is too large, so prices rise too little | the economy model: people spend a smaller part of their money on food as they get richer, and OG-PHL keeps that part fixed |
+| Manufacturing | 1.5x | 3.1x | plans for industry's fuel and efficiency | the same, for industry | first check: energy for each unit of output may really fall this fast |
+| Number of people | 1.27x | 1.15x | plans for food and land | CLEWS grows food for too many people | the CLEWS case: use the United Nations' newest projection |
+
+So plans for power stand on firm ground. Read a plan for food, land or water as a direction, not as a size, until farming and people are repaired.
+For another country, `preflight` and `connect` print the same comparison.
 
 ## 2. Simulate, for every scenario
 
@@ -62,7 +68,7 @@ The two models are then solved in turn until they agree.
 ### The scenario file
 
 `scenario.json` is written with the results. It holds every value that the policy and the reform change, who pays, the settings, the versions of
-everything, and the answer.
+everything, and the answer. How to find, compare and share scenarios: [scenarios.md](scenarios.md).
 
 ```bash
 python -m oglink simulate --from scenario.json                     # again: says what is different now, and if the answer is the same

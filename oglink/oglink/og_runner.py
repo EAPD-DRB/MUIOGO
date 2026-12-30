@@ -647,7 +647,7 @@ def _settings_in_words(p, changes) -> list:
             a, b = (np.unique(np.round(np.asarray(x, dtype=float), 10)) for x in (getattr(p, k), new))
         except (TypeError, ValueError):
             a = b = ()
-        out.append(titles[k].rstrip(". ") + (f" {a[0]:g} \u2192 {b[0]:g}" if len(a) == len(b) == 1 else ""))
+        out.append(titles[k].rstrip(". ") + (f" {a[0]:.3g} \u2192 {b[0]:.3g}" if len(a) == len(b) == 1 else ""))
     return out or list(changes)                         # settings that OG-Core works out itself have no name
 
 
