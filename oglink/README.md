@@ -1,8 +1,12 @@
 # oglink — MUIOGO's OG-CLEWS linker
 
-Couples a solved CLEWS case into an OG-Core country model: it reads the CLEWS results, turns the
-electricity price and related signals into OG-Core inputs, runs the country model, and writes the
-macroeconomic result as data (a macro table, a results file and a run record).
+Joins a CLEWS case and an OG-Core country model. CLEWS finds the cheapest way to serve every use of
+energy, land and water; OG-Core works out how people, firms and the government react. The linker carries
+costs, power plants, air pollution and carbon payments from CLEWS to the economy, sends demand and
+interest rates back, and repeats this until the two agree.
+
+- What passes between the models, and the known limits: [docs/connections.md](docs/connections.md)
+- What a CLEWS case needs: [docs/clews-model-checklist.md](docs/clews-model-checklist.md)
 
 ## How it runs
 
@@ -17,6 +21,23 @@ appears without extra steps.
 
 ## Use
 
+Three commands, from this folder with MUIOGO's Python and with the app running. They need an OG country
+model with several industries and a solved OG baseline.
+
+```bash
+# 1. Can this case and this OG model work together, and what to do first? Solves nothing.
+python -m oglink preflight --country phl --case "<case>" --base "<base run>" --policy "<policy run>" --og-baseline <OUTPUT_BASELINE folder>
+# 2. Once for a country: a copy of the case that fits the OG baseline.
+python -m oglink connect --country phl --case "<case>" --base "<base run>" --policies "<policy run>" --og-baseline <OUTPUT_BASELINE folder>
+# 3. Every scenario: a CLEWS policy, a reform of the OG model, or both.
+python -m oglink simulate --case "<case>_linked" --clews "<policy>"
+```
+
+Guides: [docs/preflight.md](docs/preflight.md) and [docs/linked-baseline.md](docs/linked-baseline.md).
+The app is expected at `http://127.0.0.1:5000`; use `--muiogo-url` for another address.
+
+One pass, without going back to CLEWS:
+
 - **From MUIOGO:** a case with `<case>/oglink/hook.json` runs the linker after each CLEWS solve and
   records the OG result with the case.
 - **By hand**, from this folder with MUIOGO's Python:
@@ -26,7 +47,9 @@ appears without extra steps.
   without it the linker builds a baseline from the country's files. The linker's adjustable settings
   and how to change them are described in `DATA.md`.
 
-## Apply demand feedback to CLEWS
+## Apply demand feedback to CLEWS by hand
+
+`simulate` does this by itself. To do one step at a time:
 
 After the forward run, build and inspect its absolute demand patch:
 
@@ -63,8 +86,9 @@ writeback for region `RE1`. Feedback accepts one series using the recorded energ
 an unrecorded index override is rejected.
 
 `--with-emissions-penalty` also applies the validated `EmissionsPenalty.csv` for the configured
-region/species. Unchanged penalties are suppressed against effective case values. Discount-rate
-feedback is recorded under `deferred`, since the endpoint cannot express region-level parameters.
+region/species. Unchanged penalties are suppressed against effective case values. Interest rates
+are set together with the demand of a `coupled` run. An experiment that sends only the price of electricity
+has no rates by technology, so its discount rate is recorded under `deferred` and not applied.
 Demand and emissions feedback CSVs retain full floating-point precision for subsequent model input.
 
 ## Tests

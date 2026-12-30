@@ -77,6 +77,9 @@ def calibrate_shock_scale(target, pop_dist, fert, mort, infmort, imm, profile, p
         # on the ny model-year rows 1..ny, reaching full strength at the last model year.
         for t in range(1, nyears):
             alt[t, :] = np.clip(mort[t, :] + scale * profile * shape[t - 1], 0.0, 1.0)
+        # At the model's last age everyone dies. A lower rate there would let some people live on into an age
+        # the model does not have, and their savings would leave the economy.
+        alt[mort >= 1.0] = 1.0
         return alt
 
     def gap(scale):  # realized excess deaths in the reference year minus the target (root at gap == 0)
@@ -180,3 +183,59 @@ def disease_pop(p, aux, excess_deaths, profile, phase_years=5, *, un_country_cod
         income_percentiles=np.asarray(p.lambdas, dtype=float).flatten(),
         initial_data_year=p.start_year - 1, final_data_year=p.start_year + ny - 1, GraphDiag=False)
     return pop_dict, scale
+
+
+def shocked_population(p, shocked: dict, zero: dict) -> dict:
+    """The baseline's own population with only its death rates changed.
+
+    ``shocked`` and ``zero`` are two :func:`disease_pop` results that differ in the death rates alone. Two
+    things are taken from them: how much death rates move, and how many more (or fewer) people reach the
+    model's first age, which covers children who survive and the children of those who survive. Everything
+    else is the baseline's: its people in the first year and its arrival rates. The population is then
+    moved forward one year at a time,
+
+        people next year, one year older = people - deaths + arrivals,
+
+    so it adds up in every year for a shock of any size. From the year the baseline's age structure stops
+    changing, the new one is held too, with the arrivals that keep it constant, as OG-Core does. (Adding
+    the differences to every baseline array instead leaves an error that grows with the shock, and OG-Core
+    then rejects the steady state.)
+    """
+    get = lambda k: np.array(getattr(p, k), dtype=float)
+    omega, rho, imm, g_n = get("omega"), get("rho"), get("imm_rates"), get("g_n")
+    g_ss = float(np.ravel(p.g_n_ss)[0])
+    n = omega.shape[0]
+    ages = tuple(range(1, omega.ndim))                      # age, or age and income group
+    flat = (slice(None),) + (None,) * (omega.ndim - 1)
+    # OG-Core's g_n[t] is growth from year t to year t + 1
+    level = lambda g: np.concatenate([[1.0], np.cumprod(1.0 + np.asarray(g, dtype=float)[:n - 1])])
+
+    move = np.asarray(shocked["rho"], dtype=float)[:n] - np.asarray(zero["rho"], dtype=float)[:n]
+    new_rho = np.where(rho >= 1.0, 1.0, np.clip(rho + move, 0.0, 1.0))      # the last age stays the last
+    first = lambda d: (np.asarray(d["omega"], dtype=float)[:n, 0].reshape(n, -1).sum(axis=1) * level(d["g_n"]))
+    entrants = first(shocked) / first(zero)
+
+    people = omega * level(g_n)[flat]
+    steady = np.abs(omega - np.asarray(p.omega_SS, dtype=float)).max(axis=ages) < 1e-12
+    hold = int(np.argmax(steady)) if steady.any() else n - 1
+    new = people.copy()
+    for t in range(min(hold, n - 1)):
+        arrivals = people[t + 1, 1:] - people[t, :-1] * (1.0 - rho[t, :-1])
+        rate = np.divide(arrivals, people[t, 1:], out=np.zeros_like(arrivals), where=people[t, 1:] > 0)
+        new[t + 1, 1:] = np.maximum(new[t, :-1] * (1.0 - new_rho[t, :-1]) + new[t, 1:] * rate, 0.0)
+        new[t + 1, 0] = people[t + 1, 0] * entrants[t + 1]
+    total = new.sum(axis=ages)
+    new_omega = new / total[flat]
+    new_omega[0] = omega[0]                                 # the first year is given, to the last digit
+    new_g = g_n.copy()
+    new_g[:n - 1] = total[1:] / total[:-1] - 1.0
+
+    new_ss = new_omega[hold]
+    new_g_ss = g_ss + float(np.ravel(shocked["g_n_ss"])[0]) - float(np.ravel(zero["g_n_ss"])[0])
+    new_omega[hold:] = new_ss
+    new_g[hold:] = g_n[hold:] + new_g_ss - g_ss
+    new_imm = imm.copy()
+    stay = (1.0 + new_g_ss) * new_ss[1:] - new_ss[:-1] * (1.0 - new_rho[hold:, :-1])
+    new_imm[hold:, 1:] = np.divide(stay, new_ss[1:], out=np.zeros_like(stay), where=new_ss[1:] > 0)
+    return {"omega": new_omega, "omega_SS": new_ss, "rho": new_rho, "imm_rates": new_imm,
+            "g_n": new_g, "g_n_ss": new_g_ss}

@@ -449,6 +449,11 @@ def energy_price_ratio(kind, *, base_dir, reform_dir, share, og_start_year, n, f
                 "energy_price_ratio kind='lcoe' needs the busbar electricity commodity code -- set "
                 "CountryConfig.busbar_electricity (e.g. 'PHL_POW_ELE') or pass busbar=...; it is the LCOE "
                 "denominator and identifies the generation fleet (the producers of that commodity).")
+        if fuel:                 # the household code is known: the listed supply must cover what homes use
+            for d in (base_dir, reform_dir):
+                problem = lcoe.supply_problem(d, busbar, fuel)
+                if problem:
+                    raise ValueError(f"energy_price_ratio kind='lcoe': {problem}")
         ratio = lcoe.lcoe_ratio(base_dir, reform_dir, busbar)
         files = {"base": lcoe.PROD_STEM, "reform": lcoe.PROD_STEM, "busbar": busbar}
         spikes = {side: lcoe.input_price_spikes(d, busbar)

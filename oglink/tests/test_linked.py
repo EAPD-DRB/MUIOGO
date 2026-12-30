@@ -1,0 +1,300 @@
+"""The linked baseline: made once and right for every run in it, then scenarios that need no preparation and can be repeated."""
+import json
+import re
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from oglink import (
+    clews_case,
+    cli,
+    country,
+    linked,
+    loop,
+    match,
+    provenance,
+    registry,
+    runtime,
+    simulate,
+)
+
+TECHS, LAYERS = ("PLANT", "WIRE", "CAR"), {"SC_0": "BASE", "GREEN": "Green power", "EARLY": "Early start"}
+RUNS = {"NOW": ["SC_0"], "OLD": ["SC_0"], "LATER": ["SC_0", "GREEN"], "SOONER": ["SC_0", "EARLY"]}
+WANTS = {"NOW": 2.0, "LATER": 3.0, "SOONER": 4.0}               # what each run builds in 2024 when nothing holds it
+RATES = {"PLANT": 0.1, "WIRE": 0.09}
+
+
+class Muiogo:
+    """MUIOGO on small files: it copies a case, writes values, solves a run and deletes one."""
+
+    def __init__(self, storage):
+        self.storage, self.asked, self.wants = storage, [], dict(WANTS)
+
+    def solve(self, case, run, **more):
+        from test_connections import toy
+        d = self.storage / case
+        order = clews_case.read_active_scenario_order(d, run)
+        limits = [r["2024"] for s in order for r in json.loads((d / "RYT.json").read_text())["TAMaxCI"][s] if r["TechId"] == "PLANT" and r["2024"] is not None]
+        shutil.rmtree(d / "res" / run, ignore_errors=True)
+        rates = clews_case.read_rates(d, run)
+        toy(d / "res" / run, **{"cost": {"PLANT": 10, "WIRE": 5}, "built": {"PLANT": 1}, "plant_rate": {t: rates[t] for t in TECHS} | {None: 0.05},
+                                "plant": 300.0 + 200.0 * (len(order) > 1), "can_make": {"PLANT": "GRID"} if order[-1] == "GREEN" else None,
+                                "per_unit": {"CAR": 3} if order[-1] == "EARLY" else None, **more})
+        with open(d / "res" / run / "csv/NewCapacity.csv", "a") as f:
+            f.write(f"RE1,PLANT,2024,{min([self.wants[run.removesuffix(linked.ENDING)], *limits[-1:]])}\n")
+        return str(d / "res" / run / "csv")
+
+    def apply(self, patch, run, *, base_url, solver, copy_name, caserun_name, add_to_copy=False):
+        self.asked.append((run, patch["changes"], add_to_copy))
+        d = self.storage / copy_name
+        if not add_to_copy:
+            shutil.copytree(self.storage / patch["case"], d)
+            (d / "oglink").mkdir()
+            (d / "oglink/created.json").write_text("{}")
+        runs = json.loads((d / "view/resData.json").read_text())
+        if caserun_name not in [r["Case"] for r in runs["osy-cases"]]:
+            runs["osy-cases"].append({**next(r for r in runs["osy-cases"] if r["Case"] == run), "Case": caserun_name})
+            (d / "view/resData.json").write_text(json.dumps(runs))
+        for c in patch["changes"]:
+            name, key = {"DiscountRateIdv": ("RT", "DRI"), "TotalAnnualMaxCapacityInvestment": ("RYT", "TAMaxCI"),
+                         "TotalAnnualMinCapacityInvestment": ("RYT", "TAMinCI")}[c["group"]]
+            tables = json.loads((d / f"{name}.json").read_text())
+            row = tables[key][c["scenario"]][0] if name == "RT" else next(r for r in tables[key][c["scenario"]] if r["TechId"] == c["code"])
+            row[c["code"] if name == "RT" else str(c["year"])] = c["value"]
+            (d / f"{name}.json").write_text(json.dumps(tables))
+        return {"csv_dir": self.solve(copy_name, caserun_name)}
+
+    def delete(self, url, case, run):
+        d = self.storage / case
+        shutil.rmtree(d / "res" / run)
+        runs = json.loads((d / "view/resData.json").read_text())
+        (d / "view/resData.json").write_text(json.dumps({"osy-cases": [r for r in runs["osy-cases"] if r["Case"] != run]}))
+
+
+@pytest.fixture
+def land(tmp_path, monkeypatch):
+    from test_connections import INDUSTRIES
+    d = tmp_path / "storage/Land"
+    (d / "view").mkdir(parents=True)
+    years = ("2024", "2025", "2026")
+    (d / "genData.json").write_text(json.dumps({
+        "osy-years": years, "osy-tech": [{"Tech": t, "TechId": t} for t in TECHS], "osy-emis": [], "osy-comm": [],
+        "osy-scenarios": [{"ScenarioId": k, "Scenario": v} for k, v in LAYERS.items()]}))
+    (d.parent / "Parameters.json").write_text(json.dumps({"R": [{"id": "DR", "default": 0.05}], "RT": [{"id": "DRI", "default": 0.05}]}))
+    (d / "R.json").write_text(json.dumps({"DR": {s: [{"value": None}] for s in LAYERS}}))
+    (d / "RT.json").write_text(json.dumps({"DRI": {s: [dict.fromkeys(TECHS)] for s in LAYERS}}))
+    (d / "RYT.json").write_text(json.dumps({p: {s: [{"TechId": t, **dict.fromkeys(years)} | ({"2024": 9.0} if (p, s, t) == ("TAMaxCI", "EARLY", "PLANT") else {})
+                                                    for t in TECHS] for s in LAYERS} for p in ("TAMinCI", "TAMaxCI")}))
+    (d / "view/resData.json").write_text(json.dumps({"osy-cases": [
+        {"Case": r, "Scenarios": [{"ScenarioId": s, "Active": s in on} for s in LAYERS]} for r, on in RUNS.items()]}))
+    m = Muiogo(d.parent)
+    for r in WANTS:
+        m.solve("Land", r)
+    here = country.config_from_dict({"name": "Land", "un_code": "1", "og_repo": "og-land", "gdp_musd": 1000, "og_start_year": 2025, "power_prefix": "PLANT",
+                                     "busbar_electricity": "GRID", "public_power_markers": ["WIRE"], "electricity_fuel": "WIRED", "demand_commodity": "HOMES",
+                                     "use_map": {"HOMES": "electricity in homes", "WORKS": "Factories", "TRIPS": "whole economy"}})
+    out = SimpleNamespace(case=d, storage=d.parent, out=tmp_path / "out", muiogo=m, before=_files(d), baseline=1.0, loops=[], answer=0.5)
+
+    def export(c, folder, cfg):
+        to = Path(folder) / "og"
+        to.mkdir(parents=True, exist_ok=True)
+        np.savez(to / "baseline_params.npz", tax=np.array([out.baseline]))
+        np.savez(to / "baseline_solution.npz", Y=np.ones(3))
+        changes = {"cit_rate": 0.2} if cfg.og_reform_run else json.loads(Path(cfg.og_changes).read_text()) if cfg.og_changes else None
+        if changes:
+            (to / "og_changes.json").write_text(json.dumps(changes))
+        return None, None, str(to), None
+
+    def run_loop(args, solve_reform=None):
+        out.loops.append(args)
+        return {"answer": {"gdp": [[2025, out.answer]]}, "use_these": {"round": 2, "gap_pct": 0.4, "interest_rates_points": 0.0}}
+    for where, name, what in (
+            (country, "resolve_country", lambda selector, config_file=None: here), (registry, "lookup", lambda c, **k: "entry"),
+            (registry, "industries", lambda e: (INDUSTRIES, "Power")), (runtime, "export_baseline", export), (match, "rates_for", lambda *a: dict(RATES)),
+            (linked, "growth_in_both", lambda *a: {"from": 2025, "to": 2026, "rows": [["Factories", 1.0, 1.5], ["homes", 1.1, 1.2]]}),
+            (linked, "apply_via_muiogo", m.apply), (linked, "delete_run", m.delete), (linked, "is_running", lambda url: True),
+            (simulate, "is_running", lambda url: True), (simulate, "solve_run", lambda url, case, run, solver: m.solve(case, run)), (loop, "run_loop", run_loop),
+            (provenance, "run_versions", lambda *a: {"linker": {"commit": "abc"}, "og_model_checkout": {"commit": "def"}, "og_env": {"ogcore": {"version": "1"}}})):
+        monkeypatch.setattr(where, name, what)
+    return out
+
+
+def _files(d):
+    return {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file()}
+
+
+def connect(land, *more):
+    return cli.main(["connect", "--country", "land", "--case", "Land", "--base", "NOW", "--og-baseline", "og", "--datastorage", str(land.storage), "--out",
+                     str(land.out), *more])
+
+
+def go(land, *more):
+    return cli.main(["simulate", "--datastorage", str(land.storage), "--out", str(land.out), *more])
+
+
+# --- connecting -----------------------------------------------------------------------------------------------
+
+def test_every_run_in_a_linked_case_has_the_economys_price_and_one_past(land):
+    made = connect(land, "--policies", "LATER", "SOONER")
+    d = land.storage / "Land_linked"
+    for run in ("NOW_LINKED", "LATER_LINKED", "SOONER_LINKED"):
+        assert clews_case.read_rates(d, run) == {"PLANT": 0.1, "WIRE": 0.09, "CAR": 0.05, None: 0.05}
+        assert match.new_capacity(d / "res" / run / "csv")["PLANT", 2024] == pytest.approx(2.0, abs=1e-4) and linked.misfit(d, made, run) is None
+    # the policies get nothing they did not have, but for the one that set its own limit in 2024
+    sent = {run: changes for run, changes, _ in land.muiogo.asked if run != "NOW"}
+    assert len(sent["LATER"]) == 1 and [(c["code"], c["year"], c["scenario"]) for c in sent["SOONER"]] == [("PLANT", 2024, "EARLY")]
+
+
+def test_the_first_case_is_as_it_was_and_old_results_are_left_out(land):
+    connect(land)
+    d = land.storage / "Land_linked"
+    assert _files(land.case) == land.before
+    assert [r["Case"] for r in clews_case.read_json(d / "view/resData.json")["osy-cases"]] == ["NOW_LINKED"]
+    assert sorted(p.name for p in (d / "res").iterdir()) == ["NOW_LINKED"]
+    assert not (d / "oglink/created.json").exists()                         # MUIOGO replaces only cases with this mark
+
+
+def test_growth_compares_the_same_things(tmp_path):
+    from test_connections import economy
+    d = linked.growth(economy(tmp_path), years=1)
+    rows = {what: (clews, og) for what, clews, og in d["rows"]}
+    assert (d["from"], d["to"]) == (2025, 2026) and {"the power sector, in dollars", "electricity, all of it", "electricity in homes"} <= set(rows)
+    assert all(clews == 1.0 for clews, _ in rows.values())                  # the toy's CLEWS run is the same every year
+
+
+def test_growth_far_apart_is_shown_and_kept_and_changes_nothing(land, capsys):
+    made = connect(land)
+    lines = [x for x in capsys.readouterr().out.splitlines() if x.startswith(("  Factories", "  homes"))]
+    assert [x.endswith("<- far apart") for x in lines] == [True, False] and made["growth"]["rows"][0] == ["Factories", 1.0, 1.5]
+
+
+def test_a_linked_case_is_never_made_again_over_the_old_one(land):
+    connect(land)
+    with pytest.raises(SystemExit, match="can hold policies that somebody made"):
+        connect(land)
+
+
+def test_a_copy_of_a_linked_case_is_not_one(land):
+    connect(land)
+    shutil.copytree(land.storage / "Land_linked", land.storage / "Land_copy")
+    with pytest.raises(SystemExit, match="Land_copy is not a linked baseline"):
+        go(land, "--case", "Land_copy", "--clews", "NOW")
+
+
+# --- a scenario -----------------------------------------------------------------------------------------------
+
+def new_run(land, name, layer, **more):
+    """A user makes a run in the linked case in MUIOGO, and solves it when ``more`` is given."""
+    d = land.storage / "Land_linked"
+    runs = clews_case.read_json(d / "view/resData.json")
+    runs["osy-cases"].append({"Case": name, "Scenarios": [{"ScenarioId": s, "Active": s in ("SC_0", layer)} for s in LAYERS]})
+    (d / "view/resData.json").write_text(json.dumps(runs))
+    land.muiogo.wants[name] = 3.0
+    if more:
+        land.muiogo.solve("Land_linked", name, **more)
+
+
+def test_a_policy_made_later_needs_no_preparation(land, capsys):
+    connect(land)
+    new_run(land, "MINE", "GREEN")
+    solved = len(land.muiogo.asked)
+    go(land, "--case", "Land_linked", "--clews", "Green power")              # by its scenario; it was never solved
+    said = capsys.readouterr().out
+    assert "CLEWS solves MINE, which has no results yet" in said and "READY" in said and len(land.muiogo.asked) == solved
+    (args,) = land.loops
+    assert (args.case, args.base_caserun, args.policy_caserun, args.demand) == ("Land_linked", "NOW_LINKED", "MINE", None)
+
+
+def test_the_file_holds_what_was_put_in_and_the_answer(land):
+    connect(land, "--policies", "LATER")
+    go(land, "--case", "Land_linked", "--clews", "LATER", "--og", str(land.out / "tax_cut/OUTPUT_REFORM"), "--budget-pays", "electricity in homes=50",
+       "--budget-money", "transfers=60", "public works=40")
+    d = json.loads((land.out / "later-and-tax-cut/scenario.json").read_text())
+    assert d["clews"]["changes"] == {"OutputActivityRatio": {"RE1,PLANT,GRID,1": {"2025": 1.0, "2026": 1.0}}}
+    assert d["og"]["changes"] == {"cit_rate": 0.2} and d["answer"] == {"gdp": {"2025": 0.5}} and d["agreed"]["round"] == 2
+    assert d["who_pays"] == {"budget_pays": {"electricity in homes": 50.0}, "budget_money": {"transfers": 60.0, "public works": 40.0}}
+    assert land.loops[0].choices == d["who_pays"]
+    again = country.config_from_dict(d["settings"]["country"])
+    assert (again.use_map, again.power_prefix, again.scenario.og_start_year) == ({"HOMES": "electricity in homes", "WORKS": "Factories", "TRIPS": "whole economy"},
+                                                                               "PLANT", 2025)
+
+
+def first(land, *more):
+    connect(land, "--policies", "LATER", "SOONER")
+    go(land, "--case", "Land_linked", "--clews", "LATER", "--og", str(land.out / "tax_cut"), "--name", "First", *more)
+    return str(land.out / "first/scenario.json")
+
+
+def test_a_file_repeats_the_scenario_without_the_reforms_script(land, capsys):
+    file = first(land)
+    go(land, "--from", file, "--name", "Again")
+    said = capsys.readouterr().out
+    assert "Everything is as it was" in said and "The answer is the one in the file" in said
+    one, two = land.loops
+    assert two.og_reform is None and json.loads(Path(two.og_changes).read_text()) == {"cit_rate": 0.2} and two.policy_caserun == one.policy_caserun
+    land.answer = 0.7
+    go(land, "--from", file, "--name", "Other answer")
+    assert "The answer is NOT the one in the file. Largest difference: GDP, 0.20 points in 2025" in capsys.readouterr().out
+
+
+def test_another_option_changes_that_one_part(land, capsys):
+    file = first(land)
+    go(land, "--from", file, "--name", "Early", "--clews", "SOONER")
+    assert "The policy in CLEWS is not as in the file." in capsys.readouterr().out
+    go(land, "--from", file, "--name", "Tax alone", "--clews", "none")
+    go(land, "--from", file, "--name", "Plan alone", "--og", "none")
+    _, early, tax, plan = land.loops
+    assert early.policy_caserun == "SOONER_LINKED" and early.og_changes
+    assert tax.policy_caserun == tax.base_caserun and tax.og_changes and not hasattr(plan, "og_changes") and plan.policy_caserun == "LATER_LINKED"
+
+
+def test_a_policy_that_changed_since_the_file_was_made_stops(land, capsys):
+    file = first(land)
+    land.muiogo.solve("Land_linked", "LATER_LINKED", per_unit={"PLANT": 7})
+    with pytest.raises(SystemExit, match="was not run"):
+        go(land, "--from", file, "--name", "Again")
+    assert "is not the policy in the file any more: 2 values, the first VariableCost of PLANT,1 in 2025: not changed in the file, 7.0 now" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("spoil, says", [
+    (lambda land: land.muiogo.solve("Land_linked", "NOW_LINKED", per_unit={"PLANT": 7}), "NOW_LINKED was changed after the models were connected"),
+    (lambda land: land.muiogo.solve("Land_linked", "LATER_LINKED", plant_rate=0.05), "LATER_LINKED was solved with another price of equipment"),
+    (lambda land: new_run(land, "MINE", "EARLY", built={"PLANT": 1}), "in this policy's scenario for 2024 to 2024: TotalAnnualMaxCapacityInvestment of PLANT"),
+])
+def test_results_that_do_not_belong_to_the_linked_baseline_stop(land, capsys, spoil, says):
+    connect(land, "--policies", "LATER")
+    spoil(land)
+    with pytest.raises(SystemExit, match="was not run"):
+        go(land, "--case", "Land_linked", "--clews", "MINE" if "2024 to" in says else "LATER", "--dry-run")
+    assert says in capsys.readouterr().out and not land.loops
+
+
+def test_another_og_baseline_stops(land):
+    connect(land, "--policies", "LATER")
+    land.baseline = 2.0
+    with pytest.raises(SystemExit, match="is not the OG baseline that Land_linked was connected to"):
+        go(land, "--case", "Land_linked", "--clews", "LATER")
+    assert not land.loops
+
+
+@pytest.mark.parametrize("options, says", [
+    ((), "the scenario changes nothing"),
+    (("--clews", "NOW"), "is the base run, not a policy"),
+    (("--clews", "LATER_LINKD"), "did you mean LATER_LINKED?"),
+    (("--clews", "LATER", "--budget-pays", "half"), "is not clear"),
+])
+def test_what_is_missing_or_unclear_is_said(land, options, says):
+    connect(land, "--policies", "LATER")
+    with pytest.raises(SystemExit, match=re.escape(says)):
+        go(land, "--case", "Land_linked", *options)
+
+
+def test_results_with_the_same_name_are_kept(land):
+    first(land)
+    with pytest.raises(SystemExit, match="holds the results of a scenario with this name"):
+        go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "First")
+    go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "First", "--replace")
+    assert len(land.loops) == 2

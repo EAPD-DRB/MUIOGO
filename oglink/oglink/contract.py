@@ -17,6 +17,14 @@ class ScenarioPair:
     reform_dir: str        # CLEWS reform output folder
     years: tuple           # calendar years present in the CLEWS export
     og_start_year: int     # OG-Core start_year, for time-grid alignment
+    # Who pays, and who gets the carbon money (docs/connections.md). Money only: the plan's real cost stays.
+    budget_pays: dict = field(default_factory=dict)   # {final use (start of its code), 'electricity in homes' or
+                                                      # 'everything': the % of its extra cost the budget pays}
+    incentives: tuple = ()             # suppliers (starts of codes) whose lower building cost in the policy run is
+                                       # money the budget pays the builder, and not a cheaper machine
+    budget_money: str | dict | None = None    # where the budget finds that money: one of connections.THROUGH_THE_BUDGET,
+                                              # or a mix {choice: %} that adds up to 100
+    carbon_money: str | dict | None = None    # where the carbon payments go: the same
 
 
 @dataclass
@@ -112,5 +120,5 @@ class UnitMap:
     clews_money_unit: str = "model"     # e.g. 'MUSD_2020'
     clews_energy_unit: str = "PJ"
     base_year: int = 2020
-    deflator: float = 1.0               # to OG numeraire / base year
+    deflator: float = 1.0               # OG start-year dollars per CLEWS dollar
     notes: str = ""

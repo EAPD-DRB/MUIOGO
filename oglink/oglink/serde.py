@@ -18,30 +18,39 @@ import numpy as np
 # baseline_meta.json schema version. BUMP THIS when the meta's contract changes so a stale cached
 # baseline (written by an older link) is treated as a cache MISS and re-exported, instead of being
 # silently reused. v2 added the discovered "concordance" -- a v1 cache has none, so reusing it would
-# make every energy channel skip on a baseline that was actually energy-capable.
-BASELINE_META_SCHEMA = 2
+# make every energy channel skip on a baseline that was actually energy-capable. v3 added what the money
+# connections need: industry prices (p_m), the growth rates, and trade by industry. v4 added the wear of
+# capital (delta), needed to charge CLEWS's plants at the economy's price of money. v5 added the part of each good
+# that is imported, needed to charge carbon to the goods that contain it. v6 added the budget side: public services,
+# who receives transfers and how many adults there are, needed to say who pays and who gets the carbon money.
+BASELINE_META_SCHEMA = 6
 
 # Scalar ints + read-only arrays the channels/levers consult; the runner exports these from the solved
 # baseline Specifications, the link loads them into the duck-typed og_reform.
 BASELINE_INT_KEYS = ("T", "S", "E", "M", "I")
 BASELINE_ARRAY_KEYS = ("tau_c", "c_min", "alpha_T", "alpha_I", "alpha_bs_I", "gamma", "gamma_g",
                        "epsilon", "e", "inv_tax_credit", "delta_tau", "tau_b", "Z", "io_matrix")
+# Exported when this ogcore has them (older versions lack trade by industry).
+BASELINE_OPTIONAL_KEYS = ("g_y", "g_n", "delta", "fixed_exports", "trade_by_industry", "import_shares_c", "alpha_G", "eta",
+                          "omega", "baseline_spending")
 
 # The params a channel may MUTATE (everything the link diffs back as overrides). Subset of the arrays
-# above; the read-only ones (gamma_g, epsilon) are shape/guard inputs, never written by a channel. Z
+# above; the read-only ones (epsilon) are shape/guard inputs, never written by a channel. gamma and gamma_g are
+# one value per industry in a released OG-Core, and year x industry in one that has shares by year. Z
 # (industry TFP, T x M) is mutable: the energy_price_tfp / energy_cost_push channels lower it to raise an
 # industry's price endogenously (p_m proportional to 1/Z). An unchanged Z never enters the sparse diff,
 # so this is inert for every experiment that does not touch it (the og_runner applies a Z override by the
 # same setattr path as the others, exactly as it already round-trips Z in the continuation build).
-MUTABLE_PARAM_KEYS = ("tau_c", "c_min", "alpha_T", "alpha_I", "alpha_bs_I", "gamma",
-                      "inv_tax_credit", "delta_tau", "tau_b", "e", "Z")
+MUTABLE_PARAM_KEYS = ("tau_c", "c_min", "alpha_T", "alpha_I", "alpha_bs_I", "gamma", "gamma_g",
+                      "inv_tax_credit", "delta_tau", "tau_b", "e", "Z", "fixed_exports", "alpha_G", "eta")
 
 # The solution variables read downstream -- the consumed subset of an OG SS/TPI dict. The first row is
 # read by channels + report + golden (the battery's correctness gate); the second is not read by the linker
 # itself; it is carried for lifecycle and savings charts built from the cross-env solution npz.
 SOLUTION_KEYS = ("C_i", "c_i", "c", "p_i", "Y_m", "Y", "C", "K", "L", "r", "r_p", "r_gov", "w",
                  "cons_tax_revenue", "resource_constraint_error",
-                 "n", "b_s", "factor")
+                 "n", "b_s", "factor", "p_m", "K_m", "L_m", "K_g", "X", "imports",
+                 "g_n")                  # growth of the adult population: a parameter, added by the runner
 
 
 class OGParams(types.SimpleNamespace):
@@ -62,6 +71,8 @@ def save_params_npz(path, p) -> None:
     """Export the duck-type's needed params from a solved baseline ``Specifications`` p (runner-side)."""
     out = {k: np.asarray(getattr(p, k)) for k in BASELINE_INT_KEYS}
     out.update({k: np.asarray(getattr(p, k), dtype=float) for k in BASELINE_ARRAY_KEYS})
+    out.update({k: np.asarray(getattr(p, k), dtype=float) for k in BASELINE_OPTIONAL_KEYS
+                if getattr(p, k, None) is not None})
     np.savez(path, **out)
 
 
@@ -144,16 +155,26 @@ def load_demographics_npz(path):
 
 # --- link side (numpy-only): load exports, diff, write the override/health specs ------------------
 
+def read_overrides_text(path) -> dict:
+    """The settings an OG reform changes, as ``og_changes`` wrote them."""
+    with open(path, encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def load_params_npz(path):
+    """(OGParams template, baseline_arrays dict) from ``save_params_npz``."""
+    with np.load(path, allow_pickle=False) as z:
+        ints = {k: int(z[k]) for k in BASELINE_INT_KEYS if k in z.files}
+        arrays = {k: z[k] for k in BASELINE_ARRAY_KEYS + BASELINE_OPTIONAL_KEYS if k in z.files}
+    return OGParams(**ints, **{k: v.copy() for k, v in arrays.items()}), arrays
+
+
 def load_baseline_bundle(params_path, solution_path):
     """Load the runner's baseline export into (OGParams template, base_tpi dict, baseline_arrays dict).
     The template is what _fresh_reform deepcopies for the channels to mutate; baseline_arrays is the
     pristine reference the override diff compares against."""
-    with np.load(params_path, allow_pickle=False) as z:
-        ints = {k: int(z[k]) for k in BASELINE_INT_KEYS if k in z.files}
-        arrays = {k: z[k] for k in BASELINE_ARRAY_KEYS if k in z.files}
-    og = OGParams(**ints, **{k: v.copy() for k, v in arrays.items()})
-    base_tpi = load_solution(solution_path)
-    return og, base_tpi, arrays
+    og, arrays = load_params_npz(params_path)
+    return og, load_solution(solution_path), arrays
 
 
 def load_solution(path) -> dict:
@@ -189,7 +210,7 @@ def read_overrides_json(path) -> dict:
 
 
 def write_health_json(health_shock: dict, path) -> None:
-    """The ctx.extras['health_shock'] dict: {excess_deaths, profile, phase_years, rc_ss}; profile->list."""
+    """The ctx.extras['health_shock'] dict: {excess_deaths, profile, phase_years}; profile->list."""
     out = dict(health_shock)
     if "profile" in out:
         out["profile"] = np.asarray(out["profile"], dtype=float).tolist()

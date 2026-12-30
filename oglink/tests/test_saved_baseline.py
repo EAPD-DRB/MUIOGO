@@ -71,8 +71,11 @@ def test_a_reform_run_is_refused_as_a_baseline(tmp_path):
 
 def _health_case(monkeypatch, p):
     p._pop_aux, p._un_code = {"x": 1}, "231"
-    zero = {"rho": np.full((4, 3, 1), 0.02), "omega": np.full((4, 3, 1), 0.3)}
-    shocked = {"rho": np.full((4, 3, 1), 0.019), "omega": np.full((4, 3, 1), 0.301)}
+    p.omega, p.omega_SS = np.full((4, 3, 1), 1 / 3), np.full((3, 1), 1 / 3)
+    p.rho, p.imm_rates = np.full((4, 3, 1), 0.01), np.full((4, 3, 1), 0.01)
+    p.g_n, p.g_n_ss = np.zeros(4), np.array(0.0)
+    zero = {"rho": np.full((4, 3, 1), 0.02), "omega": np.full((4, 3, 1), 0.3), "g_n": np.zeros(4), "g_n_ss": 0.0}
+    shocked = {**zero, "rho": np.full((4, 3, 1), 0.019)}
     calls = iter([(zero, 0.0), (shocked, 1.0)])
     monkeypatch.setattr(og_runner.health_pop, "disease_pop", lambda *a, **k: next(calls))
     return {"excess_deaths": -10.0, "profile": [1.0, 1.0, 1.0]}
@@ -83,7 +86,7 @@ def test_health_shock_writes_by_direct_assignment(monkeypatch):
     health = _health_case(monkeypatch, p)
     og_runner._apply_health(p, health)                  # FakeSpecs.update_specifications would raise
     assert np.allclose(p.rho, 0.01 - 0.001)             # baseline + (shocked - unshocked)
-    assert np.allclose(p.omega, 0.2 + 0.001)
+    assert np.allclose(p.imm_rates[:, 1:], 0.009)       # and the arrivals that keep the population settled
 
 
 def test_health_shock_refuses_constant_demographics(monkeypatch):
@@ -108,7 +111,7 @@ def test_link_loads_the_saved_run_instead_of_building(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(runtime.registry, "lookup", lambda c, path=None: _entry())
     monkeypatch.setattr(runtime, "_run", lambda entry, args, label, log_path=None: seen.append(args))
-    monkeypatch.setattr(runtime.serde, "load_baseline_bundle", lambda a, b: ("og", "tpi", "arrays"))
+    monkeypatch.setattr(runtime.serde, "load_baseline_bundle", lambda a, b: (SimpleNamespace(M=8), "tpi", "arrays"))
     cfg = runtime.RunnerConfig(og_baseline_run=str(tmp_path / "RUN"))
 
     out = runtime.export_baseline(SimpleNamespace(), out_root=str(tmp_path / "out"), cfg=cfg)

@@ -43,7 +43,7 @@ def test_discover_fused_electricity_not_couplable(tmp_path):
         cons={"Food": ["cfood"], "Energy": ["celec"], "Rest": ["coth"]},
         params={"ogfus_multisector_parameters.json": {"M": 3, "I": 3}})
     f = discovery.discover_calibrations(src, "ogfus")
-    assert f["couplable_count"] == 0 and f["recommended"] is None
+    assert f["couplable_count"] == 0 and f["recommended"] == "ogfus_multisector_parameters.json"     # still better than one industry
     assert "not isolated" in f["candidates"][0]["reason"]
 
 

@@ -366,3 +366,110 @@ def test_missing_demand_mapping_is_rejected(setup):
     setup.cfg.demand_commodity = None
     with pytest.raises(ValueError, match='configure demand_commodity'):
         writeback.run_writeback(setup.args)
+
+
+def by_use(s, rows):
+    p = s.run / 'clews_inputs/demand_by_use.csv'
+    p.write_text('REGION,COMMODITY,PARAMETER,YEAR,BASE_DEMAND,RATIO,DEMAND\n' + ''.join(
+        f'RE1,{c},{param},{y},{b},{r},{b * r}\n' for c, param, y, b, r in rows))
+
+
+def with_transport(s):
+    """Give the case a second final use whose demand is held as an accumulated demand."""
+    gen = json.loads((s.case / 'genData.json').read_text())
+    gen['osy-comm'].append({'Comm': 'TRIPS', 'CommId': 'T'})
+    (s.case / 'genData.json').write_text(json.dumps(gen))
+    (s.case.parent / 'Parameters.json').write_text(json.dumps(
+        {'RYC': [{'id': 'SAD', 'default': 0}, {'id': 'AAD', 'default': 0}], 'RYE': [{'id': 'EP', 'default': 0}]}))
+    tables = json.loads((s.case / 'RYC.json').read_text())
+    for sc in ('SC_0', 'POLICY'):
+        tables['SAD'][sc].append({'CommId': 'T', '2030': None, '2031': None})
+    none = {'2030': None, '2031': None}
+    tables['AAD'] = {'SC_0': [{'CommId': 'C', **none}, {'CommId': 'T', '2030': 10, '2031': 12}],
+                     'POLICY': [{'CommId': 'C', **none}, {'CommId': 'T', **none}]}
+    (s.case / 'RYC.json').write_text(json.dumps(tables))
+
+
+def changes(s):
+    return {(c['group'], c['code'], c['year']): c['value']
+            for c in json.loads((s.run / 'clews_patch.json').read_text())['changes']}
+
+
+def test_every_final_use_goes_back(setup):
+    with_transport(setup)
+    by_use(setup, [('ELC002', 'SpecifiedAnnualDemand', 2030, 100, 0.95), ('ELC002', 'SpecifiedAnnualDemand', 2031, 200, 1.0),
+                   ('TRIPS', 'AccumulatedAnnualDemand', 2030, 10, 1.1)])
+    writeback.run_writeback(setup.args)
+    assert changes(setup) == pytest.approx({('SpecifiedAnnualDemand', 'ELC002', 2030): 95,
+                                            ('AccumulatedAnnualDemand', 'TRIPS', 2030): 11})
+
+
+def test_demand_that_differs_from_the_base_run_needs_a_choice(setup):
+    """The policy caserun holds 200 in 2031, the base run 150: an earlier round, or the policy itself?"""
+    by_use(setup, [('ELC002', 'SpecifiedAnnualDemand', 2031, 150, 0.9)])
+    with pytest.raises(ValueError, match='replace.*scale'):
+        writeback.run_writeback(setup.args)
+    setup.args.demand = 'replace'
+    writeback.run_writeback(setup.args)
+    assert changes(setup) == pytest.approx({('SpecifiedAnnualDemand', 'ELC002', 2031): 135})
+    setup.args.demand = 'scale'
+    writeback.run_writeback(setup.args)
+    assert changes(setup) == pytest.approx({('SpecifiedAnnualDemand', 'ELC002', 2031): 180})
+
+
+def with_rates(s, plant=(0.05, None), region=(0.05, None)):
+    """Two technologies and both interest rates: (base scenario, policy scenario)."""
+    gen = json.loads((s.case / 'genData.json').read_text())
+    gen['osy-tech'] = [{'Tech': 'SOLAR', 'TechId': 'T1'}, {'Tech': 'COAL', 'TechId': 'T2'}]
+    (s.case / 'genData.json').write_text(json.dumps(gen))
+    params = json.loads((s.case.parent / 'Parameters.json').read_text())
+    params |= {'R': [{'id': 'DR', 'default': 0.05}], 'RT': [{'id': 'DRI', 'default': 0.05}]}
+    (s.case.parent / 'Parameters.json').write_text(json.dumps(params))
+    (s.case / 'RT.json').write_text(json.dumps({'DRI': {
+        'SC_0': [{'T1': plant[0], 'T2': 0.05}], 'POLICY': [{'T1': plant[1], 'T2': None}]}}))
+    (s.case / 'R.json').write_text(json.dumps({'DR': {'SC_0': [{'value': region[0]}], 'POLICY': [{'value': region[1]}]}}))
+
+
+def rate_feedback(s, solar=(0.0512, 0.05), region=(0.0503, 0.05)):
+    d = s.run / 'clews_inputs'
+    (d / 'DiscountRateIdv.csv').write_text('REGION,TECHNOLOGY,VALUE,BASE,NOTE\nRE1,all,0.05,0.05,x\n'
+                                           f'RE1,SOLAR,{solar[0]},{solar[1]},x\nRE1,COAL,0.05,0.05,x\n')
+    (d / 'DiscountRate.csv').write_text(f'REGION,VALUE,BASE,NOTE\nRE1,{region[0]},{region[1]},x\n')
+
+
+def sent_rates(s):
+    return {(c['group'], c.get('code')): (c['value'], c['scenario']) for c in
+            json.loads((s.run / 'clews_patch.json').read_text())['changes'] if 'Rate' in c['group'] and 'year' not in c}
+
+
+def test_both_interest_rates_go_into_the_policy_scenario(setup):
+    with_transport(setup)
+    with_rates(setup)
+    by_use(setup, [('ELC002', 'SpecifiedAnnualDemand', 2030, 100, 0.95)])
+    rate_feedback(setup)
+    writeback.run_writeback(setup.args)
+    assert sent_rates(setup) == {('DiscountRateIdv', 'SOLAR'): (0.0512, 'POLICY'), ('DiscountRate', None): (0.0503, 'POLICY')}
+
+
+def test_a_rate_that_differs_from_the_base_run_needs_a_choice(setup):
+    """The policy lends for solar at 3%: is that the policy, or an earlier round?"""
+    with_transport(setup)
+    with_rates(setup, plant=(0.05, 0.03))
+    by_use(setup, [('ELC002', 'SpecifiedAnnualDemand', 2030, 100, 0.95)])
+    rate_feedback(setup)
+    with pytest.raises(ValueError, match="interest rates differ.*SOLAR.*replace.*scale"):
+        writeback.run_writeback(setup.args)
+    for mode, value in (('replace', 0.0512), ('scale', 0.0312)):
+        setup.args.demand = mode
+        writeback.run_writeback(setup.args)
+        assert sent_rates(setup)['DiscountRateIdv', 'SOLAR'] == (value, 'POLICY')
+
+
+@pytest.mark.parametrize('rate', ('0', '1.2', 'nan', '-0.01'))
+def test_an_impossible_rate_is_refused(setup, rate):
+    with_transport(setup)
+    with_rates(setup)
+    by_use(setup, [('ELC002', 'SpecifiedAnnualDemand', 2030, 100, 0.95)])
+    rate_feedback(setup, solar=(rate, 0.05))
+    with pytest.raises(ValueError, match='between 0 and 1'):
+        writeback.run_writeback(setup.args)

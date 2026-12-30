@@ -89,9 +89,9 @@ def test_real_country_data_reaches_mortality_and_productivity(name, code, repo, 
     deaths = health_profile.total_deaths_from_gbd(
         c.gbd_burden_csv, name, 2023, key_col='cause_name', key_value='All causes')
     assert not result.get('skipped')
-    coal = result['air_by_sector']['energy_coal']
-    assert coal['emissions_change'] == pytest.approx(-0.5)
-    assert result['air_change'] == pytest.approx(-0.5 * coal['share_pct'] / 100)
+    power = [result['air_by_sector'][s] for s in ('energy_coal', 'energy_noncoal')]     # one source, whatever it burns
+    assert [s['emissions_change'] for s in power] == pytest.approx([-0.5, -0.5])
+    assert result['air_change'] == pytest.approx(-0.5 * sum(s['share_pct'] for s in power) / 100)
     assert ctx.extras['health_shock']['excess_deaths'] == pytest.approx(
         result['crf_elasticity'] * result['air_change'] * deaths)
     np.testing.assert_array_equal(p.e[0], np.ones((80, 7)))  # phase-in begins without a jump

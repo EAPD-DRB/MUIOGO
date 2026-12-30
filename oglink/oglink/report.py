@@ -107,6 +107,13 @@ def print_report(ctx):
         for k, v in macro_pct_diff(b, r).items():
             unit = "pp" if k in ("r", "w", "r_p", "r_gov") else "%"
             print(f"  {k:4} {np.round(v.mean(), 3)} {unit}")
+    if r.get("g_n") is not None:
+        from .connections import adults_ratio
+        more = 100 * (adults_ratio(ctx) - 1)
+        if np.max(np.abs(more)) > 1e-9:
+            t = min(25, len(more) - 1)
+            print(f"\nAmounts above are per adult. The number of adults changes by {more[t]:+.3f}% by {start_year + t}; "
+                  "add it to read totals.")
     if i_e is not None:
         print(f"\nEnergy-good demand response: {np.nanmean(demand_response(b, r, i_e)[:10]):.2f}%")
         inc = incidence(b, r, i_e)
@@ -121,3 +128,26 @@ def print_report(ctx):
         print("\nFiscal/solve checks:", {k: round(v, 4) for k, v in fc.items()})
     if ctx.clews_inputs:
         print("\nCLEWS inputs produced (for the loop-closure / re-run):", list(ctx.clews_inputs))
+
+
+def layered_entry(label, base_tpi, reform_tpi, *, energy_good_index=None, channels=None):
+    """Build one entry of the ``layered_results`` list the viz deck consumes, from a solved
+    ``(base_tpi, reform_tpi)`` pair. Model-agnostic: every number comes from the report.* path
+    math on the TPI dicts, so it works for any country/model. The energy-good rows are added
+    only when an energy good is isolated (``energy_good_index`` is not None); ``channels`` is the
+    list of applied channel ids. Used by ``each_channel`` and by the figure deck."""
+    macro = macro_pct_diff(base_tpi, reform_tpi)
+    fc = fiscal_check(base_tpi, reform_tpi)
+    row = {
+        "step": label,
+        "macro": {k: round(float(np.nanmean(v)), 3) for k, v in macro.items()},
+        "fiscal": {k: round(float(v), 4) for k, v in fc.items()},
+        "channels": list(channels or []),
+    }
+    if energy_good_index is not None:
+        inc = incidence(base_tpi, reform_tpi, energy_good_index)
+        dC = demand_response(base_tpi, reform_tpi, energy_good_index)
+        row["energy_demand_pct"] = round(float(np.nanmean(dC[:10])), 2)
+        row["consumption_by_J"] = [round(float(x), 2) for x in inc["consumption_by_J"]]
+        row["energy_by_J"] = [round(float(x), 2) for x in inc["energy_by_J"]]
+    return row

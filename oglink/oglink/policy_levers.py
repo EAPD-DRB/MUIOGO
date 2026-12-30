@@ -137,13 +137,13 @@ def set_capital_intensity(p, industry_index, *, gamma_target=None, gamma_scale=N
     (default 0.05). Pure param mutation (duck-typed ``p``); returns provenance."""
     if (gamma_target is None) == (gamma_scale is None):
         raise ValueError("set_capital_intensity: pass exactly one of gamma_target / gamma_scale")
-    g = np.array(p.gamma, dtype=float)                 # 1-D length M (firm.py indexes p.gamma[m])
-    M = g.shape[0]
+    g = np.array(p.gamma, dtype=float)                 # length M, or year x M (one value for all years here)
+    M = g.shape[-1]
     m = int(industry_index)
     if not 0 <= m < M:
         raise ValueError(f"industry_index {m} out of range [0,{M}); resolve a name to an index first")
-    gamma_old = float(g[m])
-    gamma_g_m = float(np.asarray(p.gamma_g, dtype=float)[m])
+    gamma_old = float(np.atleast_2d(g)[-1, m])
+    gamma_g_m = float(np.atleast_2d(np.asarray(p.gamma_g, dtype=float))[-1, m])
     gamma_new = float(gamma_target) if gamma_target is not None else gamma_old * float(gamma_scale)
     if not 0.0 <= gamma_new <= 1.0:
         raise ValueError(f"set_capital_intensity: gamma_new={gamma_new:.4f} outside [0,1]")
@@ -154,7 +154,7 @@ def set_capital_intensity(p, industry_index, *, gamma_target=None, gamma_scale=N
             f"residual labor share {labor_new:.4f} < floor {labor_share_floor} (OG-Core does NOT guard "
             f"this; a <=0 labor exponent breaks the production function). Lower the shift, or pass a "
             f"smaller labor_share_floor only if you mean it.")
-    g[m] = gamma_new
+    g[..., m] = gamma_new
     p.gamma = g
     return {"m": m, "gamma_old": gamma_old, "gamma_new": gamma_new, "gamma_g": gamma_g_m,
             "labor_share_old": 1.0 - gamma_old - gamma_g_m, "labor_share_new": labor_new,

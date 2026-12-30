@@ -541,7 +541,7 @@ def health(ctx, *, enable_mortality=True, enable_morbidity=True, mortality_targe
     # the emissions read above so a CORRUPT emissions file still raises and an ABSENT one still skips with
     # its own reason (GBD-absence must not mask those). Supply gbd_burden_csv or an explicit target.
     if enable_mortality and gbd is None and mortality_target_deaths is None and total_attributable_deaths is None:
-        reason = "no GBD export on disk (country.gbd_burden_csv is None; see DATA.md) -- health channel skipped"
+        reason = "no data on deaths from air pollution for this country (gbd_burden_csv; see DATA.md)"
         print(f"[skip] health: {reason}")
         return ctx.log("health", skipped=True, reason=reason)
     if enable_mortality:
@@ -580,7 +580,7 @@ def health(ctx, *, enable_mortality=True, enable_morbidity=True, mortality_targe
                              "and no GBD export to source the ambient-PM2.5 deaths total -- supply a GBD "
                              "file (country.gbd_burden_csv) or an explicit total. No fabricated default is used.")
         ctx.extras["health_shock"] = {"excess_deaths": float(excess_deaths), "profile": profile,
-                                      "phase_years": window, "rc_ss": c.rc_ss}
+                                      "phase_years": window}
         if shape is not None:
             ctx.extras["health_shock"].update(shape=shape, reference_year=reference)
         prov["mortality_excess_deaths"] = float(excess_deaths)

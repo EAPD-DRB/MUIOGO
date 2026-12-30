@@ -30,9 +30,9 @@ def test_health_uses_og_calendar_window(tmp_path):
     # history before the OG start year (2025) must not dilute the change: only 2025-2034 counts
     result = channels.health(_health_context(tmp_path, range(2015, 2035), 2025), enable_mortality=False,
                              morbidity_profile=np.ones(80))
-    coal = result['air_by_sector']['energy_coal']
-    assert coal['emissions_change'] == pytest.approx(-0.5)
-    assert result['air_change'] == pytest.approx(-0.5 * coal['share_pct'] / 100)
+    power = [result['air_by_sector'][s] for s in ('energy_coal', 'energy_noncoal')]     # one source, whatever it burns
+    assert [s['emissions_change'] for s in power] == pytest.approx([-0.5, -0.5])
+    assert result['air_change'] == pytest.approx(-0.5 * sum(s['share_pct'] for s in power) / 100)
     assert result['morbidity_benefit'] > 0
 
 

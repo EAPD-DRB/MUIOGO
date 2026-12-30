@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import clews_case
 from .muiogo_client import apply_via_muiogo
-from .patch import build_clews_patch
+from .patch import build_clews_patch, build_demand_changes, build_rate_changes
 
 
 def _plain_name(value, label):
@@ -86,6 +86,95 @@ def read_demand_ratios(run_dir, *, country, manifest):
     return ratios
 
 
+DEMAND_BY_USE = "clews_inputs/demand_by_use.csv"
+SAY_WHICH = ("Say what the difference is: --demand replace, when it comes from an earlier round of this feedback; "
+             "--demand scale, when it is part of the policy")
+
+
+def read_demand_by_use(run_dir, *, country):
+    """The demand the economy asks for, for every final use (connections.emit_demand)."""
+    path = Path(run_dir) / DEMAND_BY_USE
+    rows, seen = [], set()
+    for row in _csv_rows(path, {"REGION", "COMMODITY", "PARAMETER", "YEAR", "BASE_DEMAND", "RATIO", "DEMAND"}):
+        if row["REGION"] != country.clews_region:
+            raise ValueError("feedback REGION does not match the selected country")
+        if row["PARAMETER"] not in ("SpecifiedAnnualDemand", "AccumulatedAnnualDemand"):
+            raise ValueError(f"unknown demand parameter {row['PARAMETER']!r}")
+        out = {"commodity": row["COMMODITY"], "parameter": row["PARAMETER"], "year": int(row["YEAR"]),
+               **{k: float(row[k.upper()]) for k in ("base_demand", "ratio", "demand")}}
+        if not all(math.isfinite(out[k]) and out[k] >= 0 for k in ("base_demand", "ratio", "demand")):
+            raise ValueError(f"invalid demand for {out['commodity']} in {out['year']}")
+        key = (out["commodity"], out["parameter"], out["year"])
+        if key in seen:
+            raise ValueError(f"duplicate demand row {key}")
+        seen.add(key)
+        rows.append(out)
+    return rows
+
+
+def wanted_demand(run_dir, country, case_dir, caserun, years, start_year, mode):
+    """(rows with the demand to set, the caserun's own demand now): every final use's demand is base x ratio. When the policy caserun's demand is not the base run's,
+    the difference is either an earlier round of this feedback (replace it) or part of the policy itself
+    (scale it): only the user knows, so they say which."""
+    rows = [r for r in read_demand_by_use(run_dir, country=country) if r["year"] in years and r["year"] >= start_year]
+    if not rows:
+        raise ValueError("feedback has no years in the target forecast horizon")
+    current = {k: clews_case.read_effective_demand(case_dir, caserun, *k)
+               for k in {(r["commodity"], r["parameter"]) for r in rows}}
+    differ = sorted({r["commodity"] for r in rows if not math.isclose(
+        current[(r["commodity"], r["parameter"])][r["year"]], r["base_demand"], rel_tol=1e-6, abs_tol=1e-9)})
+    if differ and mode is None:
+        raise ValueError(
+            f"the policy caserun's demand differs from the base run's for {differ}. " + SAY_WHICH)
+    if mode == "scale":
+        rows = [{**r, "demand": current[(r["commodity"], r["parameter"])][r["year"]] * r["ratio"]} for r in rows]
+    return rows, current
+
+
+def read_rate_feedback(run_dir, *, country) -> dict:
+    """{technology, or None for the rate that weighs the years: (the rate to set, the rate of the CLEWS base run)}
+    (connections.emit_interest_rate)."""
+    out = {}
+    for name in ("DiscountRate", "DiscountRateIdv"):
+        path = Path(run_dir) / "clews_inputs" / f"{name}.csv"
+        if not path.is_file():
+            continue
+        by_plant = {"TECHNOLOGY"} if name == "DiscountRateIdv" else set()
+        for row in _csv_rows(path, {"REGION", "VALUE", "BASE"} | by_plant):
+            code = row["TECHNOLOGY"] if by_plant else None
+            if row["REGION"] != country.clews_region:
+                raise ValueError("interest-rate feedback REGION does not match the selected country")
+            if code in out:
+                raise ValueError(f"duplicate interest rate for {code or 'the region'}")
+            if code != "all":                       # that row is for equipment that costs nothing
+                out[code] = float(row["VALUE"]), float(row["BASE"])
+    return out
+
+
+def wanted_rates(run_dir, country, case_dir, caserun, mode):
+    """({technology, or None: the rate to set}, the caserun's rates now): the base run's plus the economy's change. A policy run whose rates already differ from the
+    base run's needs the same answer as for demand."""
+    told = read_rate_feedback(run_dir, country=country)
+    if not told:
+        return {}, {}
+    now = clews_case.read_rates(case_dir, caserun)
+    differ = [c for c, (_, base) in told.items() if c in now and abs(now[c] - base) > 1e-4]
+    if differ and mode is None:
+        raise ValueError(f"the policy caserun's interest rates differ from the base run's for "
+                         f"{[c or 'the region' for c in differ[:5]]}. " + SAY_WHICH)
+    return {c: now[c] + new - base if mode == "scale" and c in now else new for c, (new, base) in told.items()}, now
+
+
+def feedback(run_dir, country, case_dir, caserun, scenario, mode, send=lambda rows: rows):
+    """(changes for CLEWS, rows with the demand the economy wants, {technology, or None: the rate to set}), all against
+    ``caserun``. ``send`` turns those rows into the ones to send."""
+    years, start = clews_case.read_case_years(case_dir), int(country.scenario.og_start_year)
+    rows, demand = wanted_demand(run_dir, country, case_dir, caserun, years, start, mode)
+    rates, now = wanted_rates(run_dir, country, case_dir, caserun, mode)
+    return (build_demand_changes(send(rows), scenario=scenario, case_years=years, start_year=start, current=demand)
+            + build_rate_changes(rates, scenario=scenario, current=now)), rows, rates
+
+
 def _emissions_penalty(run_dir, country):
     path = Path(run_dir) / "clews_inputs/EmissionsPenalty.csv"
     rows = _csv_rows(path, {"REGION", "EMISSION", "YEAR", "VALUE"})
@@ -113,52 +202,68 @@ def _deferred_discount_rate(run_dir, country):
     if not math.isfinite(rate):
         raise ValueError("discount-rate feedback must be finite")
     return [{"artifact": "DiscountRate", "region": country.clews_region, "rate": rate,
-             "reason": "region-level parameter; not expressible via applyPatch RYC/RYE/RYT"}]
+             "reason": "this feedback gives the OG model's own rate, not a change; it is not applied"}]
+
+
+def find_case(case, datastorage=None):
+    """The folder of a case in MUIOGO's storage."""
+    from .country import _muiogo_home
+
+    case = _plain_name(case, "--case")
+    if not datastorage:
+        home = _muiogo_home()
+        if not home:
+            raise ValueError("could not find DataStorage; pass --datastorage")
+        datastorage = Path(home) / "WebAPP/DataStorage"
+    case_dir = Path(datastorage) / case
+    if not (case_dir / "genData.json").is_file():
+        raise ValueError(f"case not found: {case_dir}")
+    return case_dir
 
 
 def run_writeback(args):
     import json
 
-    from .country import _muiogo_home, resolve_country
+    from .country import resolve_country
 
     country = resolve_country(args.country, config_file=args.countries)
-    if not country.demand_commodity:
+    by_use = (Path(args.run) / DEMAND_BY_USE).is_file()
+    if not by_use and not country.demand_commodity:
         raise ValueError("configure demand_commodity: the load-carrying final-demand commodity")
     if country.clews_region != "RE1":
         raise ValueError("MUIOGO's applyPatch exporter currently supports only region RE1")
     case = _plain_name(args.case, "--case")
     caserun = _plain_name(args.base_caserun, "--base-caserun")
-    if args.datastorage:
-        datastorage = Path(args.datastorage)
-    else:
-        home = _muiogo_home()
-        if not home:
-            raise ValueError("could not find DataStorage; pass --datastorage")
-        datastorage = Path(home) / "WebAPP/DataStorage"
-    case_dir = datastorage / case
-    if not (case_dir / "genData.json").is_file():
-        raise ValueError(f"case not found: {case_dir}")
+    case_dir = find_case(case, args.datastorage)
 
     manifest, source = read_feedback_manifest(args.run, country=country, case_dir=case_dir, caserun=caserun)
-    ratios = read_demand_ratios(args.run, country=country, manifest=manifest)
     years = clews_case.read_case_years(case_dir)
     start_year = int(country.scenario.og_start_year)
-    if not any(y in years and y >= start_year for y in ratios):
+    ratios = {} if by_use else read_demand_ratios(args.run, country=country, manifest=manifest)
+    if not by_use and not any(y in years and y >= start_year for y in ratios):
         raise ValueError("feedback has no years in the target forecast horizon")
     active_order = clews_case.read_active_scenario_order(case_dir, caserun)
     # Write into the last active layer so a later policy layer cannot silently
     # override feedback. Base values must be the effective layered inputs too.
     scenario = clews_case.select_write_scenario(active_order, args.scenario)
-    base_sad = clews_case.read_effective_sad(case_dir, caserun, country.demand_commodity)
     emissions = None
     if args.with_emissions_penalty:
         emissions = _emissions_penalty(args.run, country)
         emissions["base_by_year"] = clews_case.read_effective_penalty(case_dir, caserun, emissions["species"])
-    patch = build_clews_patch(
-        case=case, scenario=scenario, demand_commodity=country.demand_commodity,
-        demand_ratio_by_year=ratios, base_sad_by_year=base_sad,
-        case_years=years, start_year=start_year, source=source,
-        emissions=emissions, deferred=_deferred_discount_rate(args.run, country))
+    if by_use:
+        if emissions is not None:
+            raise ValueError("--with-emissions-penalty does not apply to this run: the carbon price is set in "
+                             "CLEWS and read from there")
+        mode = getattr(args, "demand", None)
+        patch = {"source": source, "case": case, "deferred": [],
+                 "changes": feedback(args.run, country, case_dir, caserun, scenario, mode)[0]}
+    else:
+        base_sad = clews_case.read_effective_sad(case_dir, caserun, country.demand_commodity)
+        patch = build_clews_patch(
+            case=case, scenario=scenario, demand_commodity=country.demand_commodity,
+            demand_ratio_by_year=ratios, base_sad_by_year=base_sad,
+            case_years=years, start_year=start_year, source=source,
+            emissions=emissions, deferred=_deferred_discount_rate(args.run, country))
     patch_path = Path(args.run) / "clews_patch.json"
     with patch_path.open("w", encoding="utf-8") as handle:
         json.dump(patch, handle, indent=2, allow_nan=False)
