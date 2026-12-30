@@ -176,6 +176,9 @@ def test_connect_brings_the_policies_and_the_baseline(world, client):
     status, _ = post(client, "connect", case="Open", base="BASE", country="og-xyz", og_baseline=baseline, policies=["PLAN"])
     args = asked(finished(client))
     assert status == 200 and args[args.index("--policies") + 1] == "PLAN" and args[args.index("--og-baseline") + 1] == baseline
+    assert args[args.index("--name") + 1] == "Open_linked_2"        # Open_linked is there already, and nothing goes over it
+    status, answer = post(client, "connect", case="Open", base="BASE", country="og-xyz", og_baseline=baseline, name="Open_linked")
+    assert status == 400 and "already a case" in answer["message"]
     status, answer = post(client, "connect", case="Open", base="BASE", country="og-xyz")
     assert status == 400 and "solved baseline" in answer["message"]
 

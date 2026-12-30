@@ -29,9 +29,9 @@ Do this once for a country.
 2. Click **Check**. It takes less than a minute and changes nothing. The
    panel on the right says if the two models can run together, and what to
    repair first.
-3. Click **Connect**. MUIOGO makes a copy of the case with ``_linked`` after
-   its name, in which both models use one price of equipment and one past,
-   and solves its runs again. The first case does not change.
+3. Untick the plans you do not need, then click **Connect**. MUIOGO makes a
+   copy of the case, in which both models use one price of equipment and one
+   past, and solves its runs again. The first case does not change.
 
 **Check:** the connected models appear under **Run a scenario**.
 

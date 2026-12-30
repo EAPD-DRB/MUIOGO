@@ -5,7 +5,7 @@ import * as M from '../../WebAPP/App/Model/OGLink.Model.js';
 const choices = {
     linker: {installed: true}, money: ['transfers', 'borrowing'], pays_for: ['electricity in homes', 'everything'],
     cases: [
-        {name: 'Open', linked: false, runs: [{name: 'BASE', about: '', answer: false}, {name: 'PLAN', about: 'No coal by 2040', answer: false}]},
+        {name: 'Open', linked: false, copy_name: 'Open_linked_2', runs: [{name: 'BASE', about: '', answer: false}, {name: 'PLAN', about: 'No coal by 2040', answer: false}]},
         {name: 'Open_linked', linked: true, base: 'BASE_L', country: 'Xyzland', og_baseline: '/b', scenarios: ['First try'],
             runs: [{name: 'BASE_L', about: ''}, {name: 'PLAN_L', about: 'No coal by 2040. More words.'}, {name: 'first-try', about: 'Final plan', answer: true}]}],
     economies: [{country: 'og-xyz', name: 'Xyzland', runs: [
@@ -15,7 +15,9 @@ const choices = {
 };
 
 test('connecting takes the case, its base run, and brings the other runs along', () => {
-    assert.deepEqual(M.connectOptions(choices, {}), {case: 'Open', base: 'BASE', country: 'og-xyz', og_baseline: '/b', policies: ['PLAN']});
+    assert.deepEqual(M.connectOptions(choices, {}), {case: 'Open', base: 'BASE', country: 'og-xyz', og_baseline: '/b', name: 'Open_linked_2', policies: ['PLAN']});
+    assert.deepEqual(M.connectOptions(choices, {'leave:PLAN': true, copy: 'Mine'}).policies, []);
+    assert.equal(M.connectOptions(choices, {copy: 'Mine'}).name, 'Mine');
     assert.deepEqual(M.connectOptions(choices, {base: 'PLAN'}).policies, ['BASE']);
 });
 

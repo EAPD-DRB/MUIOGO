@@ -900,6 +900,9 @@ body.osy-mode-og .ogc-jcell select:not([multiple]):not([size]){
 .ogl-more{margin-bottom:10px;font-size:12px;border:1px solid #e4e4e4;border-radius:2px;padding:7px 10px}
 .ogl-more summary{cursor:pointer;color:#3a3f51;display:list-item}
 .ogl-more .ogl-line{margin:8px 0 10px;line-height:2.3}
+.ogl-policies{border:0;padding:0;margin:0 0 10px}
+.ogl-policies legend{border:0;margin:0 0 4px;font-size:12px;color:#5b6072;font-weight:600}
+.ogl-policies .ogl-check{margin-bottom:4px}
 .ogl-percent{width:54px;padding:4px 6px;border:1px solid #d5d8de;border-radius:2px}
 .ogl-actions{display:flex;gap:8px;margin:12px 0 4px}
 .ogl-actions .btn{flex:1 1 0;padding:7px 10px}

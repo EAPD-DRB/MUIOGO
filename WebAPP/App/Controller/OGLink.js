@@ -143,11 +143,13 @@ export default class OGLink {
     static changed(element){
         let form = OGLink.forms[OGLink.tab], field = $(element).attr('data-field');
         form[field] = element.type == 'checkbox' ? element.checked : element.value;
+        if (field.startsWith('leave:')) form[field] = !element.checked;      // a plan comes along unless it is unticked
+        if (field == 'copy') form.copy = element.value.trim();
         if (field == 'name'){
             form.named = element.value.trim() != '';
             form.name = element.value.trim();
         }
-        if (field == 'case' || field == 'from') ['clews', 'og', 'base'].forEach(k => { delete form[k]; });
+        if (field == 'case' || field == 'from') ['clews', 'og', 'base', 'copy'].forEach(k => { delete form[k]; });
         if (field == 'country') delete form.og_baseline;
         OGLink.render();
     }

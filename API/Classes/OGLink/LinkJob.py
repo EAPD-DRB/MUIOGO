@@ -7,6 +7,7 @@ finds the pages it writes. Nothing of the linker is imported here.
 One job runs at a time, because each one keeps the whole computer busy. What the last job did is kept in
 ``<link runs>/job/``, so it can be read after a restart.
 """
+import itertools
 import json
 import logging
 import os
@@ -101,6 +102,9 @@ class LinkJob:
                             og_baseline=linked.get("og_baseline"), copied_from=(linked.get("copied_from") or {}).get("case"))
                 cards = [_read(p) for p in sorted((folder / "oglink" / "scenarios").glob("*.json"))]
                 case["scenarios"] = [c["name"] for c in cards if c.get("name")]
+            else:
+                names = (f"{folder.name}_linked" + (f"_{i}" if i > 1 else "") for i in itertools.count(1))
+                case["copy_name"] = next(n for n in names if not Path(Config.DATA_STORAGE, n).exists())
             cases.append(case)
         return cases
 
@@ -324,7 +328,10 @@ class LinkJob:
         policies = [cls._run(case, r, "A policy") for r in options.get("policies") or []]
         if policies:
             args += ["--policies", *policies]
-        return args, f"connecting {case['name']}"
+        copy = _name(options.get("name") or case["copy_name"], "The name of the connected copy")
+        if Path(Config.DATA_STORAGE, copy).exists():
+            raise LinkJobError(f"There is already a case {copy}. Choose another name for the connected copy.")
+        return [*args, "--name", copy], f"connecting {case['name']}"
 
     @classmethod
     def _simulate(cls, options):

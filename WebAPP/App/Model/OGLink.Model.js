@@ -41,7 +41,8 @@ export function connectChoice(choices, form){
         case: kase ? kase.name : '', base, runs,
         country: economy ? economy.country : '',
         og_baseline: baseline ? baseline.folder : '',
-        policies: runs.map(r => r.name).filter(r => r != base),
+        policies: runs.filter(r => r.name != base),
+        copy_name: kase ? kase.copy_name || '' : '',
         cases, economies, economy
     };
 }
@@ -57,6 +58,10 @@ export function connectForm(choices, form, busy){
         + (solved.length
             ? select('og_baseline', 'Its solved baseline', solved.map(r => [r.folder, r.name]), now.og_baseline)
             : missing('This economy has no solved baseline with several industries yet. On the OG-Core pages, create a baseline with several industries and run its transition path.'))
+        + (now.policies.length ? `<fieldset class="ogl-policies"><legend>Plans to bring along</legend>${now.policies.map(r => check('leave:' + r.name, runText(r), !form['leave:' + r.name])).join('')}
+            <div class="ogl-hint">Each is solved again, so fewer is faster. You can make new ones later.</div></fieldset>` : '')
+        + `<div class="ogc-formrow"><label for="ogl_copy">Name of the connected copy</label>
+            <input type="text" id="ogl_copy" class="ogl-field" data-field="copy" maxlength="80" value="${esc(form.copy || now.copy_name)}"></div>`
         + `<div class="ogl-actions">${button('check', 'stethoscope', 'Check', false, busy)}${button('connect', 'link', 'Connect', true, busy || !solved.length)}</div>
            <div class="ogl-hint">Check takes less than a minute and changes nothing. Connect makes a copy of the case that fits this economy; the original stays as it is.</div>`;
 }
@@ -133,7 +138,10 @@ export function scenarioOptions(choices, form){
 
 export function connectOptions(choices, form){
     let now = connectChoice(choices, form);
-    return { case: now.case, base: now.base, country: now.country, og_baseline: now.og_baseline, policies: now.policies };
+    return {
+        case: now.case, base: now.base, country: now.country, og_baseline: now.og_baseline, name: form.copy || now.copy_name,
+        policies: now.policies.map(r => r.name).filter(r => !form['leave:' + r])
+    };
 }
 
 // ── what runs now, or ran last ───────────────────────────────────────────────
