@@ -139,6 +139,7 @@ def check(scenario: Scenario, *, countries=None, datastorage=None) -> Checked:
     shared, _ = match.layers(out.case_dir, s.base_run, [s.policy_run])
     if missing := [d for d in dirs if not os.path.isdir(d)]:
         raise ValueError(fix(f"no results in {missing}", "solve these runs in MUIOGO first; the link reads from them which equipment costs money"))
+    known = clews_parts.with_its_grid(known, dirs[0])
     c = out.country = with_choices(replace(known, scenario=replace(known.scenario, name=s.name, base_dir=dirs[0], reform_dir=dirs[1])), s.choices)
     clews_parts.look(c).require()
     industries, electricity = registry.industries(registry.lookup(c))

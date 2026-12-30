@@ -184,6 +184,7 @@ def connect(args):
         raise ValueError(fix(f"no results in {missing}", "solve these runs in MUIOGO first; the link reads from them which equipment costs money"))
     if (case_dir.parent / name).exists():
         raise ValueError(fix(f"there is a case {name} already, and it can hold policies that somebody made", "choose another --name"))
+    country = clews_parts.with_its_grid(country, csv_dirs[0])
     c = replace(country, scenario=replace(country.scenario, base_dir=csv_dirs[0], reform_dir=csv_dirs[0]))
     clews_parts.look(c).require()
     entry = registry.lookup(c)

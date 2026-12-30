@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import clews_costs, lcoe
 from .fixes import fix, nearest, note, setting, solve_again, split
@@ -105,6 +105,23 @@ def _home_uses(c, run) -> list:
     from .connections import HOME_ELECTRICITY
     named = {u: max((k for k in c.use_map if u.startswith(k)), key=len, default=None) for u in run["demand"]}
     return sorted(u for u, k in named.items() if k and c.use_map[k] == HOME_ELECTRICITY and u in run["makers"])
+
+
+def with_its_grid(country, csv_dir):
+    """The country with the grid of this CLEWS case. Versions of one country's model can name the grid's electricity differently (one
+    code, or one per island). When the settings name none that this run makes and the run leaves no doubt, the link takes the run's
+    own and says so. In doubt nothing changes, and ``look`` stops the run with what to write."""
+    named = lcoe.supply_codes(country.busbar_electricity)
+    if not named or not csv_dir or any(lcoe._find(csv_dir, s) is None for s in FLOWS):
+        return country
+    if set(named) & set(lcoe._flows(csv_dir)[0]):
+        return country
+    run = _read(csv_dir, "base", Parts())
+    grid = _grid_here(country, run) if run else []
+    if not grid:
+        return country
+    print(f"Electricity grid: this case has {', '.join(grid)}, not {', '.join(named)}; the link uses {'it' if len(grid) == 1 else 'them'}")
+    return replace(country, busbar_electricity=tuple(grid))
 
 
 def _name_the_grid(c, run) -> str:

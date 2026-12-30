@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 
-from . import clews_io, experiments
+from . import clews_io, clews_parts, experiments
 from .report import print_report
 
 
@@ -21,7 +21,7 @@ def _check_clews(args):
     """What a CLEWS case has and lacks, for whoever builds it. With two runs, also where the money goes."""
     import os
 
-    from . import clews_parts, connections, registry
+    from . import connections, registry
     from .country import resolve_country
     try:
         c = resolve_country(args.country or os.environ.get("OGLINK_COUNTRY") or "phl", config_file=args.countries)
@@ -29,6 +29,7 @@ def _check_clews(args):
         raise SystemExit(f"NOT READY: {e}") from e
     c.scenario.base_dir = args.clews_base or c.scenario.base_dir
     c.scenario.reform_dir = args.clews_reform or (c.scenario.base_dir if args.clews_base else c.scenario.reform_dir)
+    c = clews_parts.with_its_grid(c, c.scenario.base_dir)
     print(f"{c.name}: {c.scenario.base_dir}" + (f"\n  and {c.scenario.reform_dir}"
                                                if c.scenario.reform_dir != c.scenario.base_dir else ""))
     industries = electricity = None
@@ -96,6 +97,7 @@ def run_pass(args, *, export_baseline=None, solve_reform=None, listen=None):
         country.scenario.base_dir = args.clews_base
     if args.clews_reform:
         country.scenario.reform_dir = args.clews_reform
+    country = clews_parts.with_its_grid(country, country.scenario.base_dir)
     pre = {}
     for side, d in (("base", country.scenario.base_dir), ("reform", country.scenario.reform_dir)):
         status = "ok" if d and os.path.isdir(d) else "NOT FOUND -- CLEWS-reading channels will fail"

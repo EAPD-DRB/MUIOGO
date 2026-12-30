@@ -436,6 +436,24 @@ def test_two_grids_need_two_names(tmp_path):
     assert not clews_parts.look(dataclasses.replace(c, busbar_electricity=("GRID", "ISLAND"))).missing
 
 
+def test_a_case_that_names_its_grid_differently_works_without_a_settings_file(tmp_path, capsys):
+    """The Philippine settings name one grid per island. Version 36 of the case has one grid for the country."""
+    c = economy(tmp_path, use_map={"HOMES": HOME}).country
+    csv_dir = write_run(tmp_path / "b", made=[("PLANT", "GRID", 60), ("PLANT2", "GRID", 40), ("USE", "HOMES", 100)], used=[("USE", "GRID", 100)],
+                        demand={"HOMES": 100}, new={"PLANT": 300, "PLANT2": 200})
+    c = dataclasses.replace(c, scenario=contract.ScenarioPair("toy", csv_dir, csv_dir, (), 2025))
+    other = dataclasses.replace(c, busbar_electricity=("NORTH", "SOUTH"))
+    found = clews_parts.with_its_grid(other, csv_dir)
+    assert found.busbar_electricity == ("GRID",) and not clews_parts.look(found).missing
+    assert "this case has GRID, not NORTH, SOUTH" in capsys.readouterr().out
+    # nothing is changed when a code is there, when none was set, or when the case leaves a doubt
+    for same in (c, dataclasses.replace(c, busbar_electricity=("GRID", "SOUTH")), dataclasses.replace(c, busbar_electricity=None),
+                 dataclasses.replace(other, power_prefix="ELC")):
+        assert clews_parts.with_its_grid(same, csv_dir) is same
+    assert clews_parts.with_its_grid(other, str(tmp_path / "nothing")) is other
+    assert capsys.readouterr().out == ""
+
+
 def test_a_case_may_lack_a_carbon_price_and_says_so(tmp_path, capsys):
     ctx = economy(tmp_path, policy=DEARER)
     _setting(supplier_map={"GOLD": "Factories"}, not_money=("FOREST",))(ctx)

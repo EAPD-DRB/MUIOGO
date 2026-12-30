@@ -360,8 +360,10 @@ def _steps(r) -> list:
         + "This makes a copy of the case in which both models use one price of equipment and one past. Your case does not change.",
         command=None if case is None or not baseline or r.stops else f"python -m oglink connect --country {c.og_repo} --case '{case.name}' --base '{base}'"
         + (f" --policies '{policy}'" if has_policy else "") + f" --og-baseline '{baseline}'")
-    add("run", "Run", False, "Run", "" if r.linked == "yes" else "A run also works before the two are connected.", command=None if not baseline or r.stops else (
-        f"python -m oglink simulate --case '{case.name}' --clews '{policy if has_policy else '<policy run>'}'" if r.linked == "yes" else
+    ready = r.linked == "yes"
+    name, then = case and case.name + ("" if ready else "_linked"), policy + ("" if ready else linked.ENDING) if has_policy else "<policy run>"
+    add("run", "Run", False, "Run", "" if ready or not case else "In the connected case, once it is there.", command=None if not baseline or r.stops else (
+        f"python -m oglink simulate --case '{name}' --clews '{then}'" if case else
         f"python -m oglink run coupled --country {c.og_repo} --clews-base '{c.scenario.base_dir}' --clews-reform "
         + (f"'{c.scenario.reform_dir}'" if has_policy else "<csv folder of a policy run>") + f" --og-baseline '{baseline}'"))
     if items:
@@ -440,7 +442,7 @@ def preflight(args):
         raise ValueError("name the CLEWS base run: --case and --base, or --clews-base with its csv folder")
     if gone := [d for d in (base, policy) if d and not os.path.isdir(d)]:
         raise ValueError(fix(f"no results in {', '.join(gone)}", "solve the run in MUIOGO first"))
-    c = replace(c, scenario=replace(c.scenario, base_dir=base, reform_dir=policy or base))
+    c = clews_parts.with_its_grid(replace(c, scenario=replace(c.scenario, base_dir=base, reform_dir=policy or base)), base)
     out = Path(args.out).resolve() / c.og_repo
     d = result(look(c, og_baseline=args.og_baseline, out=str(out)))
     tell(d)

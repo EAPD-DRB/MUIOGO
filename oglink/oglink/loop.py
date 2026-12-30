@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import clews_case, clews_costs, connections, lcoe, match
+from . import clews_case, clews_costs, clews_parts, connections, lcoe, match
 from .fixes import fix, repeat_runs
 from .loop_page import Page
 from .muiogo_client import NoSolution, apply_via_muiogo, is_running
@@ -245,6 +245,7 @@ def run_loop(args, *, solve_reform=None):
     missing = [d for d in (base_csv, first, plan) if not os.path.isdir(d)]
     if missing:
         raise ValueError(fix(f"no results in {missing}", "solve these runs in MUIOGO first"))
+    country = clews_parts.with_its_grid(country, base_csv)
     copy = args.copy_name or f"{args.case}_loop"
     if (case_dir.parent / copy).exists() and not args.replace_copy:
         raise ValueError(fix(f"the copy {copy} exists already", "add --replace-copy to make it again, or choose another --copy-name"))

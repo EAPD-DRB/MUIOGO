@@ -17,7 +17,7 @@ import json
 import os
 from pathlib import Path
 
-from . import clews_case, clews_costs, connections, framework, runtime
+from . import clews_case, clews_costs, clews_parts, connections, framework, runtime
 from .fixes import fix
 from .muiogo_client import apply_via_muiogo
 from .patch import RATE_DIGITS
@@ -114,6 +114,7 @@ def run_match(args, policy_changes=()):
     if missing:
         raise ValueError(fix(f"no results in {missing}", "solve these runs in MUIOGO first; the link reads from them which "
                              "equipment costs money"))
+    country = clews_parts.with_its_grid(country, csv_dirs[0])
     shared, own = layers(case_dir, base, policies)
     start = int(country.scenario.og_start_year)
     past = sorted(y for y in clews_case.read_case_years(case_dir) if y < start)
