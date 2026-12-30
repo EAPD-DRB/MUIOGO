@@ -435,10 +435,18 @@ def simulate(args, *, solve_reform=None):
     record["clews"]["final_plan"] = _keep_plan(s, args, found, end)
     _write(kept, record)
     scenarios.keep_card(found.case_dir, record, out)
+    _make_smaller(out, last=end["use_these"]["round"])
     print(f"  the scenario: {kept}\n  to repeat it: python -m oglink simulate --from {kept}\n  all of them:  python -m oglink scenarios")
     if s.before and s.before.get("answer"):
         print(compare(s.before["answer"], record["answer"]))
     return record
+
+
+def _make_smaller(out, last) -> None:
+    """OG-Core's own files of the steps on the way: 120 MB each, and their numbers are in reform_solution.npz. The last round keeps them."""
+    for folder in [*(out / f"round{k}/coupled/reform" for k in range(1, last)), *(out / "each_channel").glob("*")]:
+        for name in ("model_params.pkl", "TPI/TPI_vars.pkl", "SS/SS_vars.pkl"):
+            (folder / name).unlink(missing_ok=True)
 
 
 def _keep_plan(s, args, found, end) -> str:

@@ -329,6 +329,18 @@ def test_the_final_plan_becomes_a_run_of_the_case_and_never_a_policy(land, capsy
     assert len(land.kept) == 1 and json.loads((land.out / "at-once/scenario.json").read_text())["clews"]["final_plan"] == "SOONER_LINKED"
 
 
+def test_only_the_last_round_keeps_the_large_files(land):
+    connect(land, "--policies", "LATER")
+    out = land.out / "small"
+    parts = [out / p for p in ("round1/coupled/reform", "round2/coupled/reform", "each_channel/who pays")]
+    for p in parts:
+        (p / "TPI").mkdir(parents=True)
+        for name in ("model_params.pkl", "TPI/TPI_vars.pkl", "reform_solution.npz"):
+            (p / name).write_text("x")
+    go(land, "--case", "Land_linked", "--clews", "LATER", "--name", "Small")
+    assert [(p / "model_params.pkl").exists() for p in parts] == [False, True, False] and all((p / "reform_solution.npz").exists() for p in parts)
+
+
 def test_a_scenario_is_not_lost_when_muiogo_cannot_keep_its_plan(land, capsys, monkeypatch):
     def refuse(*a, **k):
         raise RuntimeError("the case changed")
