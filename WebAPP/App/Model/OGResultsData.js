@@ -111,16 +111,21 @@ export function exploreLong(report, ssData, ex){
     if (entry.dims == 'age_group' && report.meta.weights && report.meta.weights.baseline){
         return exploreHousehold(report, ssData, ex, entry, kind, showChange, period);
     }
-    if (entry.dims == 'group' && report.meta.group_labels){
-        let groups = report.meta.group_labels;
+    let named = {
+        group: {labels: report.meta.group_labels, title: 'by lifetime income group', column: 'Lifetime income group'},
+        industry: {labels: report.meta.industry_labels, title: '', column: 'Industry'},
+        good: {labels: report.meta.good_labels, title: '', column: 'Good'}
+    }[entry.dims];
+    if (named && named.labels){
+        let groups = named.labels;
         let bv = (base[ex.name] || []).map(V.scalar);
         let rv = reform ? (reform[ex.name] || []).map(V.scalar) : [];
         let items = groups.map((g, j) => showChange ? V.compareValues(kind, bv[j], rv[j]) : {change: kind == 'rate' ? bv[j] * 100 : bv[j]});
         let unit = showChange ? ((items.find(i => i.change_unit) || {}).change_unit || '%') : (kind == 'rate' ? '%' : 'model units');
         let data = groups.map((g, j) => ({group: g, baseline: bv[j], reform: rv[j], value: items[j].change}));
-        return {title: `${entry.label} by lifetime income group`, period,
-            chart: V.groupBars(groups, items, unit, entry.label, !showChange),
-            table: {data, columns: [{title: 'Income group', field: 'group'}, {title: 'Baseline', field: 'baseline', hozAlign: 'right', formatter: c => V.formatNumber(c.getValue())}]
+        return {title: named.title ? `${entry.label} ${named.title}` : `${entry.label}: long run`, period,
+            chart: V.groupBars(groups, items, unit, entry.label, !showChange, named.column),
+            table: {data, columns: [{title: named.column, field: 'group'}, {title: 'Baseline', field: 'baseline', hozAlign: 'right', formatter: c => V.formatNumber(c.getValue())}]
                 .concat(compare ? [{title: 'Reform', field: 'reform', hozAlign: 'right', formatter: c => V.formatNumber(c.getValue())}] : [])
                 .concat(showChange ? [{title: 'Change', field: 'value', hozAlign: 'right', formatter: c => V.formatChange(c.getValue(), unit)}] : [])}};
     }

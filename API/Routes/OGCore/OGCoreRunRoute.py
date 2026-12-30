@@ -283,8 +283,13 @@ def saveCase():
     case = OGCoreCase(country_id, name)
     if not case.case_path.is_dir():
         # Create path: the country's calibration must be installed.
-        if CalibrationRegistry.get(country_id) is None:
+        record = CalibrationRegistry.get(country_id)
+        if record is None:
             return _err("That country calibration is not installed.")
+        if not data.get("ogc-several-industries"):
+            data.pop("ogc-several-industries", None)
+        elif OGSchema.several_industries(record) is None:
+            return _err("This country calibration has no model with several industries.")
         case.create_case(data)
         _set_active_case(country_id, name)
         return jsonify({"message": f"Case {name} created.", "status_code": "created"}), 200

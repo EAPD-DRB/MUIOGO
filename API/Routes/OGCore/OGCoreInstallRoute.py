@@ -15,6 +15,7 @@ from flask import Blueprint, jsonify, request
 from Classes.Base import Config
 from Classes.OGCore.CalibrationCatalog import CalibrationCatalog
 from Classes.OGCore.CalibrationRegistry import CalibrationRegistry
+from Classes.OGCore import OGSchema
 from Classes.OGCore.InstallJob import InstallJob
 from Classes.OGCore.RunJob import RunJob
 from Classes.OGCore.Installer import (
@@ -124,7 +125,8 @@ def getCalibrationCatalog():
 def getInstalledCalibrations():
     return jsonify({
         "status_code": "success",
-        "calibrations": CalibrationRegistry.list_all(),
+        "calibrations": [{**rec, "several_industries": OGSchema.several_industries(rec)}
+                         for rec in CalibrationRegistry.list_all()],
     }), 200
 
 

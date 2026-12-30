@@ -107,6 +107,15 @@ class OGCoreCase:
             self._gen_data = File.readFile(self.gen_data_path)
         return self._gen_data
 
+    @property
+    def several_industries(self) -> bool:
+        """True when the case uses the country's model with several industries.
+        Chosen when the case is made; it then holds for all of its runs."""
+        try:
+            return bool(self.gen_data.get("ogc-several-industries"))
+        except (OSError, ValueError):
+            return False
+
     def _write_gen_data(self, data: dict) -> None:
         File.writeFile(data, self.gen_data_path)
         self._gen_data = None  # invalidate cache
@@ -135,6 +144,11 @@ class OGCoreCase:
         existing = self.gen_data
         gen_data["ogc-runs"] = existing.get("ogc-runs", [])
         gen_data["ogc-version"] = existing.get("ogc-version", "1.0")
+        # The number of industries is chosen when the case is made: a reform and its
+        # baseline must have the same.
+        gen_data.pop("ogc-several-industries", None)
+        if existing.get("ogc-several-industries"):
+            gen_data["ogc-several-industries"] = True
         # An edit cannot move a case to another country: the directory it was found
         # in is the country, whatever the body says.
         gen_data["country_id"] = self.country_id
@@ -191,6 +205,7 @@ class OGCoreCase:
                     "casename": entry.name,
                     "country_id": country_dir.name,
                     "description": gd.get("ogc-description", ""),
+                    "several_industries": bool(gd.get("ogc-several-industries")),
                     "modified_at": modified_at,
                     "has_results": cls._case_has_results(entry),
                 })
@@ -580,12 +595,16 @@ class OGCoreCase:
     def _calibration_identity(self) -> dict:
         country_id = self.country_id
         record = CalibrationRegistry.get(country_id) or {}
-        return {
+        identity = {
             "country_id": country_id,
             "package_name": record.get("package_name"),
             "commit_sha": record.get("commit_sha"),
             "version": record.get("version"),
         }
+        # Only when set, so results made before this choice existed stay valid.
+        if self.several_industries:
+            identity["several_industries"] = True
+        return identity
 
     def execution_input_fingerprint(
         self, run_name: str, time_path: bool | None, *, calibration: dict | None = None

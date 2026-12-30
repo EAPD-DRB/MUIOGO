@@ -69,9 +69,10 @@ def schema_files(tmp_path, monkeypatch):
 class _Case:
     """Minimal stand-in for the case's authoritative directory country."""
 
-    def __init__(self, country_id):
+    def __init__(self, country_id, several_industries=False):
         self.country_id = country_id
         self.gen_data = {"country_id": country_id}
+        self.several_industries = several_industries
 
 
 def _build(monkeypatch, package_name):

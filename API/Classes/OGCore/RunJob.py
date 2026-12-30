@@ -86,6 +86,8 @@ class RunJob:
             "is_base": rec.get("package_name") in (None, "", "ogcore"),
             "commit_sha": rec.get("commit_sha"),
         }
+        if case.several_industries:
+            country["several_industries"] = True
         python_path = rec.get("python_path")
         if not python_path or not Path(python_path).exists():
             return None, None, "The calibration's environment is missing; reinstall it."

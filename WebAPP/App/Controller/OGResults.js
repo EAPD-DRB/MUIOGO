@@ -713,7 +713,7 @@ export default class OGResults {
             if (filter && (entry.label + ' ' + name).toLowerCase().indexOf(filter) < 0) return;
             (groups[entry.category] = groups[entry.category] || []).push([name, entry]);
         });
-        let dimsText = {scalar: '', age_group: 'by age & income', group: 'by income group', age: 'by age', vector: 'indexed', matrix: 'indexed'};
+        let dimsText = {scalar: '', age_group: 'by age & income', group: 'by income group', age: 'by age', industry: 'by industry', good: 'by good', vector: 'indexed', matrix: 'indexed'};
         let html = CATEGORY_ORDER.concat(Object.keys(groups).filter(c => CATEGORY_ORDER.indexOf(c) < 0)).map(category => {
             let items = groups[category];
             if (!items) return '';

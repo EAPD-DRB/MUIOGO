@@ -227,8 +227,23 @@ def _resolve_calibration(pkg, pkg_name: str):
     return getattr(calmod, "Calibration", None)
 
 
+def _read_country_file(path: Path, kind: str) -> dict:
+    if not path.is_file():
+        raise WorkerError(f"{kind} not found: {path}", 2)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as exc:
+        raise WorkerError(f"{kind} could not be read ({path}): {exc}", 2)
+
+
 def _apply_country_layers(p, country: dict, status: StatusWriter) -> None:
-    """Apply layers 2 and 3 (country defaults JSON, then Calibration dict)."""
+    """Apply layers 2 and 3 (country defaults JSON, then Calibration dict).
+
+    With several industries the country's own file for them goes on top of its
+    defaults, as in the country's example, and keeps the last word over what its
+    Calibration returns.
+    """
     pkg_name = country["package_name"]
     status.provenance["country_package"] = pkg_name
 
@@ -245,19 +260,14 @@ def _apply_country_layers(p, country: dict, status: StatusWriter) -> None:
             f"Country package '{pkg_name}' has no filesystem location.", 2
         )
     pkg_dir = Path(pkg.__file__).parent
-    defaults_path = pkg_dir / f"{pkg_name}_default_parameters.json"
-    if not defaults_path.is_file():
-        raise WorkerError(
-            f"Country defaults file not found: {defaults_path}", 2
-        )
-    try:
-        with open(defaults_path, encoding="utf-8") as f:
-            defaults = json.load(f)
-    except Exception as exc:
-        raise WorkerError(
-            f"Country defaults file could not be read ({defaults_path}): {exc}", 2
-        )
-    _update_specs(p, defaults)
+    _update_specs(p, _read_country_file(
+        pkg_dir / f"{pkg_name}_default_parameters.json", "Country defaults file"))
+    industries = {}
+    if country.get("several_industries"):
+        industries = _read_country_file(
+            pkg_dir / f"{pkg_name}_multi_industry_parameters.json",
+            "The country's file for several industries")
+        _update_specs(p, industries)
 
     calib_cls = _resolve_calibration(pkg, pkg_name)
     if calib_cls is None:
@@ -271,7 +281,7 @@ def _apply_country_layers(p, country: dict, status: StatusWriter) -> None:
         raise WorkerError(
             f"Country Calibration failed for '{pkg_name}': {exc}", 2
         )
-    _update_specs(p, calib_dict)
+    _update_specs(p, {k: v for k, v in calib_dict.items() if k not in industries})
 
 
 def _build_parameters(run_dir: Path, meta: dict, override: dict, status: StatusWriter):
@@ -382,7 +392,24 @@ def _group_labels(lambdas) -> list:
         return labels
 
 
-def run_metadata(p, time_path: bool) -> dict:
+def _names(country, table: str, count: int, word: str) -> list:
+    """The country's own names for its industries or goods, in the model's order.
+
+    Country packages keep them as the keys of PROD_DICT and CONS_DICT. A package
+    without a table of the right length gets numbered names.
+    """
+    pkg_name = country.get("package_name") if isinstance(country, dict) else None
+    if pkg_name and pkg_name != "ogcore":
+        try:
+            names = list(getattr(importlib.import_module(f"{pkg_name}.constants"), table))
+            if len(names) == count:
+                return [str(name) for name in names]
+        except Exception:
+            pass
+    return [f"{word} {i + 1}" for i in range(count)]
+
+
+def run_metadata(p, time_path: bool, country=None) -> dict:
     """Everything the Results page needs to label and weight a run's outputs.
 
     Written with the results so group names, ages, and population weights always
@@ -404,6 +431,8 @@ def run_metadata(p, time_path: bool) -> dict:
         "ages": list(range(starting_age, starting_age + s_count)),
         "lambdas": sanitize(lambdas),
         "group_labels": _group_labels(lambdas),
+        "industry_labels": _names(country, "PROD_DICT", int(_scalar(p.M)), "Industry"),
+        "good_labels": _names(country, "CONS_DICT", int(_scalar(p.I)), "Good"),
         # steady-state population distribution: by age (S,) or by age and group (S, J)
         "omega_SS": sanitize(np.asarray(p.omega_SS, dtype=float)),
         "g_y": sanitize(_scalar(p.g_y)),
@@ -411,7 +440,7 @@ def run_metadata(p, time_path: bool) -> dict:
     }
 
 
-def _read_and_write_results(run_dir: Path, time_path: bool, p) -> None:
+def _read_and_write_results(run_dir: Path, time_path: bool, p, country=None) -> None:
     from ogcore.utils import safe_read_pickle
 
     ss_pkl = run_dir / "SS" / "SS_vars.pkl"
@@ -448,7 +477,7 @@ def _read_and_write_results(run_dir: Path, time_path: bool, p) -> None:
                 4,
             )
 
-    meta = run_metadata(p, time_path)
+    meta = run_metadata(p, time_path, country)
     try:
         _atomic_write_json(run_dir / "results_meta.json", meta)
     except Exception as exc:
@@ -498,7 +527,7 @@ def _execute_run(run_dir: Path, status: StatusWriter) -> int:
 
     # --- writing_results ---
     status.write("writing_results", "Writing results")
-    _read_and_write_results(run_dir, time_path, p)
+    _read_and_write_results(run_dir, time_path, p, country)
 
     # --- terminal ---
     status.write("complete", "Run complete", ok=True)
@@ -779,7 +808,11 @@ def meta_command(args) -> int:
     p = _dir_params(run_dir, "Run")
     time_path = (run_dir / "TPI" / "TPI_vars.pkl").is_file()
     try:
-        meta = run_metadata(p, time_path)
+        country = json.loads((run_dir / "run_meta.json").read_text(encoding="utf-8")).get("country")
+    except (OSError, ValueError, AttributeError):
+        country = None
+    try:
+        meta = run_metadata(p, time_path, country)
     except Exception as exc:
         raise WorkerError(f"Run parameters are incomplete: {exc}", 3)
     _write_out(Path(args.out), meta)

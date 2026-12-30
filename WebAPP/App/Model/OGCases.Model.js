@@ -18,6 +18,7 @@ export class Model {
                 description: c.description || '',
                 modified_at: c.modified_at || '',
                 has_results: !!c.has_results,
+                several_industries: !!c.several_industries,
                 installed: !!records[c.country_id],
                 runs: runs
             };

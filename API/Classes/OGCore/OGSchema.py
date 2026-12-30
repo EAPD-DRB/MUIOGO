@@ -88,6 +88,10 @@ def _defaults_filename(package_name: str) -> str:
     return f"{package_name}_default_parameters.json"
 
 
+def _several_industries_filename(package_name: str) -> str:
+    return f"{package_name}_multi_industry_parameters.json"
+
+
 def find_defaults_file(rec, package_name: str) -> Path | None:
     """Locate ``package_name``'s defaults JSON for the calibration ``rec``.
 
@@ -95,9 +99,40 @@ def find_defaults_file(rec, package_name: str) -> Path | None:
     the calibration's own venv site-packages (which is how a country venv exposes
     ogcore's base file). Returns the first path that exists, else None.
     """
+    return _find_package_file(rec, package_name, _defaults_filename(package_name))
+
+
+def find_several_industries_file(rec) -> Path | None:
+    """The country's own parameters for its model with several industries, or None.
+
+    A country that has one ships it beside its defaults. It holds only what differs
+    from the defaults, so it goes on top of them.
+    """
+    package_name = rec.get("package_name") if isinstance(rec, dict) else None
+    if package_name in (None, "", "ogcore"):
+        return None
+    return _find_package_file(rec, package_name, _several_industries_filename(package_name))
+
+
+def several_industries(rec) -> dict | None:
+    """{"industries": M, "goods": I} when the country has a model with several
+    industries, else None."""
+    path = find_several_industries_file(rec)
+    values = load_defaults(path) if path is not None else None
+    if not values:
+        return None
+    counts = {}
+    for key, name in (("industries", "M"), ("goods", "I")):
+        value = _entry_value(values.get(name))
+        if not isinstance(value, int) or isinstance(value, bool):
+            return None
+        counts[key] = value
+    return counts if counts["industries"] > 1 else None
+
+
+def _find_package_file(rec, package_name: str, filename: str) -> Path | None:
     if not isinstance(rec, dict):
         return None
-    filename = _defaults_filename(package_name)
     local_path = rec.get("local_path")
     venv_path = rec.get("venv_path")
 
@@ -339,8 +374,17 @@ def build_schema(case) -> tuple[dict | None, str | None]:
             overlay_defaults = load_defaults(overlay_file)
             if overlay_defaults:
                 _overlay_values(overlay_defaults, schema)
+    _overlay_values(_several_industries_values(case, rec), schema)
 
     return schema, None
+
+
+def _several_industries_values(case, rec) -> dict:
+    """What the case adds to the country's defaults when it has several industries."""
+    if not case.several_industries:
+        return {}
+    path = find_several_industries_file(rec)
+    return (load_defaults(path) if path is not None else None) or {}
 
 
 def get_parameter_default(case, name: str) -> tuple[object | None, str | None]:
@@ -365,6 +409,12 @@ def get_parameter_default(case, name: str) -> tuple[object | None, str | None]:
             found = True
             entry = overlay_defaults[name]
             value = _entry_value(entry) if _is_metadata_entry(entry) else entry
+
+    several = _several_industries_values(case, rec)
+    if name in several:
+        found = True
+        entry = several[name]
+        value = _entry_value(entry) if _is_metadata_entry(entry) else entry
 
     if not found:
         return None, "Parameter not found."
