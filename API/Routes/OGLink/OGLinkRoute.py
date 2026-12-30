@@ -3,7 +3,8 @@
 All routes live under /oglink. They are session-free by design (like /run and
 /createCaseRun): the callers are headless -- the oglink CLI, the post-run
 hook, and MUIOGO-AI over HTTP -- and every request names its case explicitly.
-No route here ever writes into a live case; patches land in case copies.
+No route here ever writes into a live case; patches land in case copies, and a
+run is only kept in a case the link made.
 """
 import json
 import os
@@ -97,6 +98,36 @@ def applyPatch():
     result["status_code"] = "success"
     result["message"] = "Patch applied and solved."
     return jsonify(result), 200
+
+
+@oglink_api.route("/keepRun", methods=["POST"])
+def keepRun():
+    """Keep a run that was solved in a copy as a run of the case itself, with
+    what it changed as a scenario of its own.
+
+    Body: "case" (made by the link), "copy_name", "caserun" (the run in the
+    copy), "base_caserun" (the run of the case it started from), "name", and
+    optional "description".
+    """
+    blocked = _blocked_cross_site()
+    if blocked:
+        return blocked
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err("Request body must be valid JSON.")
+    wanted = ("case", "copy_name", "caserun", "base_caserun", "name")
+    missing = [k for k in wanted if not isinstance(data.get(k), str) or not data[k]]
+    if missing:
+        return _err(f"Missing required field: {', '.join(missing)}")
+    try:
+        result = OGLinkPatch.keep(*(data[k] for k in wanted),
+                                  desc=str(data.get("description") or ""))
+    except OGLinkPatchError as exc:
+        return _err(exc.message, http=exc.http, **exc.details)
+    except PermissionError as exc:
+        return _err(str(exc))
+    return jsonify({**result, "status_code": "success",
+                    "message": "Run kept in the case."}), 200
 
 
 def _case_dir(casename):

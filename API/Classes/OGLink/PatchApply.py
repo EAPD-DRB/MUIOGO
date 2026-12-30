@@ -18,8 +18,13 @@ either ("Discount Rate"). This module turns such a patch into a solved caserun:
     route uses -> create a caserun cloned from a named base caserun -> generate
     the datafile -> solve with MUIOGO's own pipeline -> return the csv dir.
 
+``OGLinkPatch.keep`` brings a run that was solved in such a copy home: the
+values it changed become a scenario of their own in the case, and the run stands
+beside the others with its results. Solving it again there gives the same plan.
+
 Rules (docs: .claude/OGLINK-HANDOFF.md):
-  * NEVER mutate a live case; every patch lands in a copy this module made.
+  * NEVER mutate a live case; every patch lands in a copy this module made,
+    and ``keep`` writes only into a case this module made.
   * ``add_to_copy`` solves another caserun in such a copy, so a policy run can
     start from what the base run beside it built. It may not change a scenario
     that another run solved here uses: every run in a copy can be generated
@@ -38,6 +43,7 @@ Rules (docs: .claude/OGLINK-HANDOFF.md):
 """
 import random
 import shutil
+import tempfile
 from collections import Counter
 from datetime import datetime, UTC
 from pathlib import Path
@@ -45,6 +51,7 @@ from pathlib import Path
 from Classes.Base import Config
 from Classes.Base.FileClass import File
 from Classes.Case.DataFileClass import DataFile
+from Classes.Case.UpdateCaseClass import UpdateCase
 
 
 class OGLinkPatchError(Exception):
@@ -546,3 +553,129 @@ class OGLinkPatch:
             "warnings": ([f"{len(no_ops)} changes set a value equal to the "
                           "existing one (no-op)"] if no_ops else []),
         }
+
+    # ── keeping a run ─────────────────────────────────────────────────────────
+    KEPT = "kept.json"          # in <case>/oglink: {run: id of its own scenario}
+    LEFT_BEHIND = ("lp.lp", "lp.lp.fingerprint", "results.txt",
+                   "data_processed.txt")  # large, and made again by a solve
+
+    @classmethod
+    def keep(cls, case, copy_name, caserun, base_caserun, name, desc=""):
+        """Keep the run ``caserun`` of the copy ``copy_name`` in ``case`` as the
+        run ``name``. What it changed becomes a scenario of that name, on top of
+        the scenarios of ``base_caserun``. A run kept before under the same name
+        is replaced. Nothing changes unless the case then gives the solver
+        exactly what the run was solved with."""
+        cls.validate_name(name, "run name")
+        cls.validate_name(case, "case name")
+        cls.validate_name(caserun, "caserun name")
+        copy_dir = cls.open_copy(case, copy_name)
+        case_dir = Path(Config.DATA_STORAGE, case)
+        # created.json marks a copy, linked.json a case that connect made
+        if not any((case_dir / "oglink" / f).is_file() for f in ("created.json", "linked.json")):
+            raise OGLinkPatchError(
+                f"{case!r} was not made by the link; a run is only kept in a "
+                "case the link made", http=409)
+        solved = copy_dir / "res" / caserun
+        applied = copy_dir / "oglink" / "applied" / f"{caserun}.json"
+        if not applied.is_file() or not (solved / "csv").is_dir():
+            raise OGLinkPatchError(
+                f"{caserun!r} was not solved in {copy_name!r}", http=404)
+        base = cls.base_caserun_record(case, base_caserun)
+        kept_path = case_dir / "oglink" / cls.KEPT
+        kept = File.readFile(kept_path) if kept_path.is_file() else {}
+        target = case_dir / "res" / name
+        res_path = case_dir / "view" / "resData.json"
+        runs = {c["Case"]: [s["ScenarioId"] for s in c["Scenarios"] if s["Active"]]
+                for c in File.readFile(res_path)["osy-cases"]}
+        ours = name in kept and runs.get(name, [kept[name]])[-1:] == [kept[name]]
+        if not ours and (target.exists() or name in runs):
+            raise OGLinkPatchError(
+                f"{case!r} has a run {name!r} that was not kept by the link; "
+                "choose another name", http=409)
+
+        with tempfile.TemporaryDirectory() as safe:
+            saved = [*case_dir.glob("*.json"), *(case_dir / "view").glob("*.json"),
+                     *([kept_path] if kept else [])]
+            for path in saved:
+                to = Path(safe, path.relative_to(case_dir))
+                to.parent.mkdir(exist_ok=True)
+                shutil.copy2(path, to)
+            old = Path(safe, "old run")
+            if target.exists():
+                shutil.move(target, old)
+            try:
+                scenario = kept[name] if ours else "SC_" + "".join(
+                    random.choices("abcdefghijklmnopqrstuvwxyz0123456789", k=5))
+                cls._write_layer(case, case_dir, scenario, name, desc,
+                                 File.readFile(applied)["applied"], fresh=not ours)
+                cls._write_run(case, case_dir, base, scenario, name, desc)
+                for path in solved.iterdir():
+                    if path.is_dir():
+                        shutil.copytree(path, target / path.name, dirs_exist_ok=True)
+                    elif path.name not in (*cls.LEFT_BEHIND, "data.txt"):
+                        shutil.copy2(path, target)
+                DataFile(case).generateDatafile(name)
+                if cls.datafile_rows(case, name) != cls.datafile_rows(copy_name, caserun) or (
+                        (target / "data.txt").read_bytes() != (solved / "data.txt").read_bytes()):
+                    raise OGLinkPatchError(
+                        f"{case!r} would give {name!r} other inputs than it was "
+                        "solved with: the case changed since the copy was made. "
+                        "Run the scenario again.", http=409)
+                DataFile(case).generateResultsViewer(name)
+                File.writeFile({**kept, name: scenario}, kept_path)
+            except BaseException:
+                shutil.rmtree(target, ignore_errors=True)
+                if old.exists():
+                    shutil.move(old, target)
+                if not kept:
+                    kept_path.unlink(missing_ok=True)
+                for path in saved:
+                    shutil.copy2(Path(safe, path.relative_to(case_dir)), path)
+                raise
+        return {"case": case, "caserun": name, "scenario": scenario,
+                "csv_dir": str(target / "csv")}
+
+    @staticmethod
+    def _write_layer(case, case_dir, scenario, name, desc, applied, fresh):
+        """The scenario with the changed values, and nothing else in it."""
+        gen_path = case_dir / "genData.json"
+        gen_data = File.readFile(gen_path)
+        others = [s for s in gen_data["osy-scenarios"] if s["ScenarioId"] != scenario]
+        entry = {"ScenarioId": scenario, "Scenario": name, "Desc": desc, "Active": True}
+        if not fresh:                       # empty the old one: leave it out once
+            UpdateCase(case, {**gen_data, "osy-scenarios": others}).updateCase()
+        gen_data["osy-scenarios"] = [*others, entry]
+        UpdateCase(case, gen_data).updateCase()
+        File.writeFile(gen_data, gen_path)
+        by_file = {}
+        for change in applied:
+            by_file.setdefault(change["file"], []).append(change)
+        for file, changes in by_file.items():
+            data = File.readFile(case_dir / file)
+            id_key = SUPPORTED_GROUPS.get(file.removesuffix(".json"), (None,))[0]
+            for change in changes:
+                rows = data[change["param"]][scenario]
+                column = change["year"] or change["id"] or "value"
+                row = next(r for r in rows if id_key is None or r[id_key] == change["id"])
+                row[column] = change["after"]
+            File.writeFile(data, case_dir / file)
+
+    @staticmethod
+    def _write_run(case, case_dir, base, scenario, name, desc):
+        """The run ``name``: the scenarios of ``base``, then its own."""
+        path = case_dir / "view" / "resData.json"
+        res_data = File.readFile(path)
+        own = {"ScenarioId": scenario, "Scenario": name, "Desc": desc}
+        res_data["osy-cases"] = [c for c in res_data["osy-cases"] if c["Case"] != name]
+        for record in res_data["osy-cases"]:
+            record["Scenarios"] = [s for s in record["Scenarios"] if s["ScenarioId"] != scenario]
+            record["Scenarios"].append({**own, "Active": False})
+        File.writeFile(res_data, path)
+        DataFile(case).createCaseRun(name, {
+            "Case": name,
+            "CaseId": "CS_" + "".join(random.choices("abcdefghijklmnopqrstuvwxyz0123456789", k=5)),
+            "Desc": desc,
+            "Runtime": datetime.now(UTC).strftime("%a %b %d %Y %H:%M:%S GMT+0000 (UTC)"),
+            "Scenarios": [*(dict(s) for s in base["Scenarios"] if s["ScenarioId"] != scenario),
+                          {**own, "Active": True}]})
