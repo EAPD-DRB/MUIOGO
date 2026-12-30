@@ -195,7 +195,7 @@ def differences(old: dict, new: dict) -> list:
     a, b, out = old["started_from"], new["started_from"], []
     if a["clews_base_run"] != b["clews_base_run"]:
         out.append(f"The base run {new['clews']['base_run']} has other values in CLEWS.")
-    if a["og_baseline"] != b["og_baseline"]:
+    if not linked.same_economy(a["og_baseline"], b["og_baseline"]):
         out.append("The OG baseline is another one.")
     out += [f"{what} is another version: {b['versions'].get(what)}, and it was {was}." for what, was in a["versions"].items() if b["versions"].get(what) != was]
     x, y = (json.loads(json.dumps(d)) for d in (old, new))
@@ -373,6 +373,9 @@ def simulate(args, *, solve_reform=None):
     if s.policy_run and not args.dry_run:
         _solve_if_new(s, args, find_case(s.case, args.datastorage))
     found = check(s, datastorage=args.datastorage)
+    if not os.path.isdir(_baseline(found, args)):
+        found.problems.append(fix(f"the solved economy that {s.case} was connected to is not on this computer: {_baseline(found, args)}",
+                                  "solve the same baseline here, or copy it, and name its folder with --og-baseline"))
     tell(found)
     if found.problems:
         raise SystemExit("The scenario was not run.")
@@ -390,7 +393,7 @@ def simulate(args, *, solve_reform=None):
     # the user's reform is read first: a wrong folder stops here, before anything is solved
     baseline_dir = runtime.export_baseline(found.country, str(out), runtime.config(args))[2]
     record = _record(found, args, baseline_dir)
-    if record["started_from"]["og_baseline"] != found.record["og_baseline_mark"]:
+    if not linked.same_economy(record["started_from"]["og_baseline"], found.record["og_baseline_mark"]):
         raise ValueError(fix(f"{args.og_baseline} is not the OG baseline that {s.case} was connected to",
                              "give that one with --og-baseline, or connect the case to this one with: python -m oglink connect --help"))
     if s.before:

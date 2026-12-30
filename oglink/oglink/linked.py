@@ -37,6 +37,7 @@ from .muiogo_client import apply_via_muiogo, delete_run, is_running
 FILE = "linked.json"
 ENDING = "_LINKED"
 SAME_PAST = 1e-3            # as a share of the most that any equipment got built in a year
+SAME_ECONOMY = 1e-4         # two solves of one economy differ a little, and more between two computers
 
 
 # --- the record -----------------------------------------------------------------------------------------------
@@ -56,14 +57,44 @@ def mark_of_inputs(csv_dir) -> str:
     return hashlib.sha256("\n".join(rows).encode()).hexdigest()[:16]
 
 
-def mark_of_baseline(folder) -> str:
-    """The same text for the same OG baseline: its settings and its solution, as the link reads them."""
-    h = hashlib.sha256()
+def mark_of_baseline(folder) -> dict:
+    """What an OG baseline is known by: its settings and its solution, as the link reads them. ``exact`` is the same text for the same digits.
+    ``sizes`` has two sums for every table, so that the same economy, solved again, is known too (same_economy)."""
+    h, sizes = hashlib.sha256(), {}
     for name in ("baseline_params.npz", "baseline_solution.npz"):
         with np.load(os.path.join(folder, name), allow_pickle=False) as z:
             for k in sorted(z.files):
                 h.update(k.encode() + str(z[k].dtype).encode() + str(z[k].shape).encode() + z[k].tobytes())
-    return h.hexdigest()[:16]
+                if k == "resource_constraint_error":            # what the solver leaves over, close to zero: noise
+                    continue
+                if z[k].dtype.kind in "biuf":
+                    v = np.nan_to_num(z[k].astype(float).ravel())
+                    # the second sum gives each place its own weight: the same numbers in another order are another economy
+                    sizes[k] = [list(z[k].shape), float(np.abs(v).sum()), float(v @ (1.0 + np.arange(v.size) % 97))]
+                else:
+                    sizes[k] = [list(z[k].shape), hashlib.sha256(z[k].tobytes()).hexdigest()[:16]]
+    return {"exact": h.hexdigest()[:16], "sizes": sizes}
+
+
+def same_economy(a, b) -> bool:
+    """Whether two marks are of one OG baseline. A mark from before the sizes is text, and only the same digits fit it."""
+    a, b = ({"exact": x} if isinstance(x, str) else x or {} for x in (a, b))
+    if a.get("exact") and a.get("exact") == b.get("exact"):
+        return True
+    a, b = a.get("sizes") or {}, b.get("sizes") or {}
+    both = a.keys() & b.keys()              # a newer link can read more tables than the one that made the record
+    if not both:
+        return False
+    for k in both:
+        (shape, size, *place), (shape2, size2, *place2) = a[k], b[k]
+        if shape != shape2 or len(place) != len(place2):
+            return False
+        if not place:
+            if size != size2:
+                return False
+        elif max(abs(size - size2), abs(place[0] - place2[0]) / 97) > SAME_ECONOMY * max(size, size2):
+            return False
+    return True
 
 
 # --- does a run belong to it? -----------------------------------------------------------------------------------

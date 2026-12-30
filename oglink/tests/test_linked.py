@@ -96,7 +96,8 @@ def land(tmp_path, monkeypatch):
     here = country.config_from_dict({"name": "Land", "un_code": "1", "og_repo": "og-land", "gdp_musd": 1000, "og_start_year": 2025, "power_prefix": "PLANT",
                                      "busbar_electricity": "GRID", "public_power_markers": ["WIRE"], "electricity_fuel": "WIRED", "demand_commodity": "HOMES",
                                      "use_map": {"HOMES": "electricity in homes", "WORKS": "Factories", "TRIPS": "whole economy"}})
-    out = SimpleNamespace(case=d, storage=d.parent, out=tmp_path / "out", muiogo=m, before=_files(d), baseline=1.0, loops=[], answer=0.5)
+    out = SimpleNamespace(case=d, storage=d.parent, out=tmp_path / "out", muiogo=m, before=_files(d), baseline=1.0, loops=[], answer=0.5, og=tmp_path / "solved")
+    out.og.mkdir()
 
     def export(c, folder, cfg):
         to = Path(folder) / "og"
@@ -127,7 +128,7 @@ def _files(d):
 
 
 def connect(land, *more):
-    return cli.main(["connect", "--country", "land", "--case", "Land", "--base", "NOW", "--og-baseline", "og", "--datastorage", str(land.storage), "--out",
+    return cli.main(["connect", "--country", "land", "--case", "Land", "--base", "NOW", "--og-baseline", str(land.og), "--datastorage", str(land.storage), "--out",
                      str(land.out), *more])
 
 
@@ -272,6 +273,16 @@ def test_results_that_do_not_belong_to_the_linked_baseline_stop(land, capsys, sp
     assert says in capsys.readouterr().out and not land.loops
 
 
+def test_an_economy_that_is_not_on_this_computer_is_said_before_anything_is_solved(land, capsys):
+    connect(land, "--policies", "LATER")
+    land.og.rename(land.og.with_name("elsewhere"))
+    with pytest.raises(SystemExit, match="was not run"):
+        go(land, "--case", "Land_linked", "--clews", "LATER", "--dry-run")
+    assert "name its folder with --og-baseline" in capsys.readouterr().out
+    go(land, "--case", "Land_linked", "--clews", "LATER", "--og-baseline", str(land.og.with_name("elsewhere")))
+    assert len(land.loops) == 1
+
+
 def test_another_og_baseline_stops(land):
     connect(land, "--policies", "LATER")
     land.baseline = 2.0
@@ -298,3 +309,20 @@ def test_results_with_the_same_name_are_kept(land):
         go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "First")
     go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "First", "--replace")
     assert len(land.loops) == 2
+
+
+def test_the_same_economy_solved_again_is_known_and_another_one_is_not(tmp_path):
+    rng = np.random.default_rng(0)
+    settings, solved = {"alpha": np.array([0.2, 0.3]), "tax": np.array(["GS"])}, {"Y": 1 + rng.random((40, 8)), "resource_constraint_error": np.full(40, 1e-10)}
+
+    def mark(name, alpha=1.0, again=0.0, turned=False, tax="GS"):
+        d = tmp_path / name
+        d.mkdir()
+        np.savez(d / "baseline_params.npz", alpha=settings["alpha"] * alpha, tax=np.array([tax]))
+        y = solved["Y"] * (1 + again * rng.standard_normal((40, 8)))
+        np.savez(d / "baseline_solution.npz", Y=y[::-1] if turned else y, resource_constraint_error=solved["resource_constraint_error"] * (1 + 1e6 * again))
+        return json.loads(json.dumps(linked.mark_of_baseline(d)))              # as it comes back from the file
+    first = mark("first")
+    assert linked.same_economy(first, mark("again", again=1e-6))
+    assert not any(linked.same_economy(first, m) for m in (mark("share", alpha=1.001), mark("order", turned=True), mark("form", tax="HSV")))
+    assert linked.same_economy(first["exact"], first) and not linked.same_economy("0" * 16, first) and not linked.same_economy(None, first)

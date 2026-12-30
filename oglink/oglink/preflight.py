@@ -215,7 +215,7 @@ def _linked(c, base_dir) -> str | None:
         record = linked.read(_case_dir(c))
     except (ValueError, OSError, TypeError):
         return None
-    return "yes" if record.get("og_baseline_mark") == linked.mark_of_baseline(base_dir) else "another baseline"
+    return "yes" if linked.same_economy(record.get("og_baseline_mark"), linked.mark_of_baseline(base_dir)) else "another baseline"
 
 
 def _case_dir(c):
