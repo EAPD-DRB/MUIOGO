@@ -120,9 +120,23 @@ export class Routes {
                 .then(Home => {
                     loadView(version, 'App/View/Home.html', 'Home', () => Home.default.onLoad());
                 }).catch(error => viewFailed(version, error));
+            }else if (selected == 'link'){
+                loadLink(version);
             }else{
                 loadView(version, 'App/View/ModelPick.html', 'ModelPick');
             }
+        });
+
+        function loadLink(version){
+            import('../App/Controller/OGLink.js')
+            .then(OGLink => {
+                loadView(version, 'App/View/OGLink.html', 'OGLink', () => OGLink.default.onLoad());
+            }).catch(error => viewFailed(version, error));
+        }
+
+        crossroads.addRoute('/OGLink', function() {
+            enterModel('link');
+            loadLink(beginView());
         });
 
         crossroads.addRoute('/Config', function() {

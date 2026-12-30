@@ -48,6 +48,7 @@ from Routes.Clews.ClewsRoute import clews_api
 from Classes.OGCore.InstallJob import InstallJob
 from Classes.OGCore.OGCoreCase import OGCoreCase
 from Classes.OGCore.RunJob import RunJob
+from Classes.OGLink.LinkJob import LinkJob
 from Classes.Case.CaseImporter import ACCEPTED_CASE_VERSIONS, CURRENT_CASE_VERSION
 from Classes.Clews.ClewsInstallJob import ClewsInstallJob
 from Classes.Clews.CountryRegistry import CountryRegistry
@@ -217,6 +218,12 @@ def _stop_inflight_run():
         if RunJob.stop_active():
             logging.getLogger(__name__).info(
                 "Server stopping: cancelling the in-flight OG model run.")
+    except Exception:
+        pass
+    try:
+        if LinkJob.stop_active():
+            logging.getLogger(__name__).info(
+                "Server stopping: cancelling the linker's run.")
     except Exception:
         pass
 

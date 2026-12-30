@@ -204,6 +204,11 @@ class RunJob:
         return None
 
     @classmethod
+    def is_any_running(cls) -> bool:
+        with cls._lock:
+            return cls._active is not None or bool(cls._queue)
+
+    @classmethod
     def is_country_running(cls, country_id: str) -> bool:
         """True if the active or any queued run uses this country's calibration.
 

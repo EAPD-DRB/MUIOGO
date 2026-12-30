@@ -1,0 +1,25 @@
+<div class="ogc-page ogl-page" id="oglPage">
+  <h1 class="ogc-title">Link the two models</h1>
+  <div class="ogc-sub">See what a change in energy, land or water does to the economy, and what the economy does back.</div>
+  <div id="oglNote" role="status"></div>
+  <div class="ogl-layout" id="oglLayout">
+    <section class="ogc-run-panel ogl-side" aria-label="What to do">
+      <div class="ogl-tabs" role="tablist">
+        <button type="button" role="tab" data-act="tab" data-tab="connect">Connect</button>
+        <button type="button" role="tab" data-act="tab" data-tab="scenario">Run a scenario</button>
+      </div>
+      <div class="ogl-form" id="oglForm"><div class="ogl-hint"><i class="fa fa-cog fa-spin"></i> Looking for your models...</div></div>
+      <div id="oglJob" aria-live="polite"></div>
+    </section>
+    <section class="ogc-run-panel ogl-main" aria-label="Results">
+      <div class="ogl-tabs" role="tablist">
+        <button type="button" role="tab" data-act="view" data-view="job">Latest</button>
+        <button type="button" role="tab" data-act="view" data-view="scenarios">All scenarios</button>
+        <a id="oglOpen" target="_blank" rel="noopener" style="display:none">Open in its own tab <i class="fa fa-external-link"></i></a>
+      </div>
+      <iframe id="oglFrame" title="A page made by the link" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads" style="display:none"></iframe>
+      <pre id="oglText" style="display:none"></pre>
+      <div class="ogl-empty" id="oglEmpty">Nothing to show yet. Check your two models, then connect them.</div>
+    </section>
+  </div>
+</div>

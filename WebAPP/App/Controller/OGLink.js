@@ -1,0 +1,161 @@
+import { Message } from "../../Classes/Message.Class.js";
+import { OGLinkApi } from "../../Classes/OGLink.Class.js";
+import { escapeHtml as esc } from "../../Classes/Html.Class.js";
+import * as M from "../Model/OGLink.Model.js";
+
+const ASK_AGAIN_MS = 2000;
+let visit = 0;                  // a request of an earlier visit must not touch this one
+
+export default class OGLink {
+
+    static onLoad(){
+        visit++;
+        OGLink.choices = null;
+        OGLink.job = null;
+        OGLink.tab = 'connect';
+        OGLink.view = 'job';
+        OGLink.shown = null;
+        OGLink.forms = { connect: {}, scenario: {} };
+        OGLink.initEvents();
+        return OGLink.refresh(true);
+    }
+
+    static isCurrent(id){
+        return id == visit && localStorage.getItem('osy-pageId') == 'OGLink';
+    }
+
+    static refresh(first){
+        let id = visit;
+        return Promise.all([OGLinkApi.getChoices(), OGLinkApi.getJob()]).then(([choices, job]) => {
+            if (!OGLink.isCurrent(id)) return;
+            OGLink.choices = choices;
+            OGLink.job = job;
+            if (first && M.linkedCases(choices).length) OGLink.tab = 'scenario';
+            if (!choices.linker.installed){
+                $('#oglLayout').hide();
+                $('#oglNote').html(`<div class="ogc-checknote ogc-checknote-warn">The link cannot run on this computer: ${esc(choices.linker.reason)}.</div>`);
+                return;
+            }
+            OGLink.render();
+            if (first && job.state != 'running' && (choices.cases || []).some(c => (c.scenarios || []).length)) return OGLink.showScenarios();
+            OGLink.showJob();
+            if (job.state == 'running') OGLink.follow();
+        }).catch(error => {
+            if (OGLink.isCurrent(id)) Message.danger(error);
+        });
+    }
+
+    static render(){
+        let busy = OGLink.job.state == 'running', form = OGLink.forms[OGLink.tab];
+        $('.ogl-side [data-act="tab"]').each(function () {
+            $(this).attr('aria-selected', $(this).attr('data-tab') == OGLink.tab ? 'true' : 'false');
+        });
+        $('#oglForm').html(OGLink.tab == 'connect'
+            ? M.connectForm(OGLink.choices, form, busy) : M.scenarioForm(OGLink.choices, form, busy));
+        $('#oglJob').html(M.jobLine(OGLink.job));
+    }
+
+    // ── the right side ──────────────────────────────────────────────────────
+    static show(view, content){
+        OGLink.view = view;
+        $('.ogl-main [data-act="view"]').each(function () {
+            $(this).attr('aria-selected', $(this).attr('data-view') == view ? 'true' : 'false');
+        });
+        let url = content.page ? OGLinkApi.pageUrl(content.page) : null;
+        $('#oglFrame').toggle(!!url);
+        $('#oglOpen').toggle(!!url).attr('href', url || '#');
+        $('#oglText').toggle(!url && !!content.text).text(content.text || '');
+        $('#oglEmpty').toggle(!url && !content.text).text(content.empty || 'Nothing to show yet. Check your two models, then connect them.');
+        if (url && url != OGLink.shown) $('#oglFrame').attr('src', url);
+        OGLink.shown = url;
+        if (!url && content.text){
+            let box = document.getElementById('oglText');
+            box.scrollTop = box.scrollHeight;
+        }
+    }
+
+    static showJob(){
+        OGLink.show('job', M.jobView(OGLink.job));
+    }
+
+    static showScenarios(){
+        let id = visit;
+        return OGLinkApi.getScenarios().then(answer => {
+            if (!OGLink.isCurrent(id)) return;
+            OGLink.shown = null;                            // it is the same address with new contents
+            OGLink.show('scenarios', answer.page ? { page: answer.page } : { empty: 'No scenario was run yet.' });
+        }).catch(error => { if (OGLink.isCurrent(id)) Message.danger(error); });
+    }
+
+    // ── a job ───────────────────────────────────────────────────────────────
+    static start(command, options){
+        let id = visit;
+        OGLink.job = { state: 'running', title: 'starting', seconds: 0 };
+        OGLink.render();
+        return OGLinkApi.startJob(command, options).then(job => {
+            if (!OGLink.isCurrent(id)) return;
+            OGLink.job = job;
+            OGLink.render();
+            OGLink.showJob();
+            OGLink.follow();
+        }).catch(error => {
+            if (!OGLink.isCurrent(id)) return;
+            Message.warning(error);
+            return OGLink.refresh();
+        });
+    }
+
+    static follow(){
+        let id = visit;
+        clearTimeout(OGLink.timer);
+        OGLink.timer = setTimeout(() => OGLinkApi.getJob().then(job => {
+            if (!OGLink.isCurrent(id)) return;
+            let ended = job.state != 'running';
+            OGLink.job = job;
+            $('#oglJob').html(M.jobLine(job));
+            if (OGLink.view == 'job') OGLink.showJob();
+            if (!ended) return OGLink.follow();
+            return OGLink.ended(job);
+        }).catch(() => { if (OGLink.isCurrent(id)) OGLink.follow(); }), ASK_AGAIN_MS);
+    }
+
+    // A finished job can bring a connected case or a scenario to choose from.
+    static ended(job){
+        let id = visit;
+        return OGLinkApi.getChoices().then(choices => {
+            if (!OGLink.isCurrent(id)) return;
+            OGLink.choices = choices;
+            if (job.state == 'done' && job.command == 'connect') OGLink.tab = 'scenario';
+            OGLink.render();
+        }).catch(error => { if (OGLink.isCurrent(id)) Message.danger(error); });
+    }
+
+    static act(act, element){
+        let forms = OGLink.forms;
+        if (act == 'tab'){ OGLink.tab = $(element).attr('data-tab'); OGLink.render(); }
+        if (act == 'view') return $(element).attr('data-view') == 'job' ? OGLink.showJob() : OGLink.showScenarios();
+        if (act == 'show-job') OGLink.showJob();
+        if (act == 'check' || act == 'connect') return OGLink.start(act == 'check' ? 'preflight' : 'connect', M.connectOptions(OGLink.choices, forms.connect));
+        if (act == 'preview' || act == 'run') return OGLink.start('simulate', Object.assign(M.scenarioOptions(OGLink.choices, forms.scenario), act == 'preview' ? { dry_run: true } : {}));
+        if (act == 'stop') return OGLinkApi.stopJob().then(() => OGLink.refresh()).catch(error => Message.warning(error));
+    }
+
+    static changed(element){
+        let form = OGLink.forms[OGLink.tab], field = $(element).attr('data-field');
+        form[field] = element.type == 'checkbox' ? element.checked : element.value;
+        if (field == 'name'){
+            form.named = element.value.trim() != '';
+            form.name = element.value.trim();
+        }
+        if (field == 'case' || field == 'from') ['clews', 'og', 'base'].forEach(k => { delete form[k]; });
+        if (field == 'country') delete form.og_baseline;
+        OGLink.render();
+    }
+
+    static initEvents(){
+        $('#oglPage').off('.ogl')
+            .on('click.ogl', '[data-act]', function () { OGLink.act($(this).attr('data-act'), this); })
+            .on('change.ogl', '.ogl-field', function () { OGLink.changed(this); })
+            .on('click.ogl', '.ogl-more summary', function () { OGLink.forms.scenario.more = !this.parentNode.open; });
+    }
+}

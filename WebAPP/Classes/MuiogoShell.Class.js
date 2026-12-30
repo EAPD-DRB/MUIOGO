@@ -1,7 +1,7 @@
 export class MuiogoShell {
 
-    // Selected model for the whole shell: 'og', 'clews', or null (nothing picked
-    // yet, home shows the model pick screen). Persisted so a reload keeps context.
+    // Selected model for the whole shell: 'og', 'clews', 'link' (both, linked), or null
+    // (nothing picked yet, home shows the model pick screen). Persisted so a reload keeps context.
     static getModel(){
         return localStorage.getItem('osy-model');
     }
@@ -18,11 +18,13 @@ export class MuiogoShell {
     // pieces, selector active state) from muiogo.css.
     static applyModel(){
         let model = MuiogoShell.getModel();
-        $('body').removeClass('osy-mode-none osy-mode-og osy-mode-clews');
+        $('body').removeClass('osy-mode-none osy-mode-og osy-mode-clews osy-mode-link');
         if (model == 'og'){
             $('body').addClass('osy-mode-og');
         }else if (model == 'clews'){
             $('body').addClass('osy-mode-clews');
+        }else if (model == 'link'){
+            $('body').addClass('osy-mode-link');
         }else{
             $('body').addClass('osy-mode-none');
         }
