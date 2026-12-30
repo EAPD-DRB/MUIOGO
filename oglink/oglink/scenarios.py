@@ -15,6 +15,7 @@ import datetime
 import json
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 from . import clews_case, linked
 from .fixes import fix, nearest
@@ -158,11 +159,17 @@ def table(known) -> list:
               for d, f, by in rows)]
 
 
-def _page(known) -> str:
+def _link(path, out) -> str:
+    """A link from the page in ``out``: relative where it can be, so the folder can be moved, sent or served as it is."""
+    path, out = Path(path).resolve(), Path(out).resolve()
+    return quote(path.relative_to(out).as_posix()) if path.is_relative_to(out) else path.as_uri()
+
+
+def _page(known, out) -> str:
     year = _late(known)
     keep = [{"name": d["name"], "when": _when(d), "case": d["clews"]["case"], "about": " ".join(about(d)), "words": d.get("in_words") or {}, "state": state(d),
              "figures": figures(d), "values": [_value(d, t, year) for t in SHOWN], "results": d["results"],
-             "pages": {n: Path(d["results"], f).as_uri() for n, f in (("Results", "results.html"), ("How the two models came to agree", "loop.html"))
+             "pages": {n: _link(Path(d["results"], f), out) for n, f in (("Results", "results.html"), ("How the two models came to agree", "loop.html"))
                        if d["results"] and Path(d["results"], f).is_file()},
              "again": f'python -m oglink simulate --from "{d["name"]}" --name "{d["name"]}, again"',
              "versions": (d.get("started_from") or {}).get("versions") or {}} for d in known]
@@ -181,7 +188,7 @@ def show(args) -> list:
     _tell(known)
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    (out / "scenarios.html").write_text(_page(known), encoding="utf-8")
+    (out / "scenarios.html").write_text(_page(known, out), encoding="utf-8")
     with open(out / "scenarios.csv", "w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows(table(known))
     print(f"\n  compare them:     {(out / 'scenarios.html').as_uri()}\n  all the numbers:  {out / 'scenarios.csv'}")
