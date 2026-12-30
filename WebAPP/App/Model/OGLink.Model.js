@@ -58,7 +58,7 @@ export function connectForm(choices, form, busy){
             ? select('og_baseline', 'Its solved baseline', solved.map(r => [r.folder, r.name]), now.og_baseline)
             : missing('This economy has no solved baseline with several industries yet. On the OG-Core pages, create a baseline with several industries and run its transition path.'))
         + `<div class="ogl-actions">${button('check', 'stethoscope', 'Check', false, busy)}${button('connect', 'link', 'Connect', true, busy || !solved.length)}</div>
-           <div class="ogl-hint">Check takes a few seconds and changes nothing. Connect makes a copy of the case that fits this economy; the original stays as it is.</div>`;
+           <div class="ogl-hint">Check takes less than a minute and changes nothing. Connect makes a copy of the case that fits this economy; the original stays as it is.</div>`;
 }
 
 // ── run a scenario ───────────────────────────────────────────────────────────
@@ -71,9 +71,10 @@ export function scenarioChoice(choices, form){
     }));
     let from = kase && (kase.scenarios || []).includes(form.from) ? form.from : '';
     let keep = from ? 'as' : 'none';
+    let plan = from ? 'as' : (runs[0] || {name: 'none'}).name;      // a new scenario most often tries a plan
     return {
         case: kase ? kase.name : '', kase, runs, reforms, from,
-        clews: runs.some(r => r.name == form.clews) || form.clews == 'none' ? form.clews : keep,
+        clews: runs.some(r => r.name == form.clews) || form.clews == 'none' ? form.clews : plan,
         og: reforms.some(r => r.folder == form.og) || form.og == 'none' ? form.og : keep
     };
 }
@@ -94,7 +95,7 @@ export function scenarioForm(choices, form, busy){
     let taken = (now.kase.scenarios || []).includes(name);
     let money = [['', 'Choose…']].concat((choices.money || []).map(m => [m, m]));
     let empty = !now.from && now.clews == 'none' && now.og == 'none';
-    return select('case', 'Connected models', linkedCases(choices).map(c => [c.name, c.copied_from ? `${c.country || ''}: ${c.copied_from}` : c.name]), now.case)
+    return select('case', 'Connected models', linkedCases(choices).map(c => [c.name, c.country ? `${c.country}: ${c.name}` : c.name]), now.case)
         + ((now.kase.scenarios || []).length ? select('from', 'Start from', [['', 'A new scenario']].concat(now.kase.scenarios.map(s => [s, s])), now.from) : '')
         + select('clews', 'Plan for energy, land and water', as.concat([['none', 'No change']], now.runs.map(r => [r.name, runText(r)])), now.clews,
             now.runs.length ? '' : 'To add one, open the connected case on the CLEWS pages, make a policy scenario and solve it.')
@@ -155,5 +156,17 @@ export function jobLine(job){
         ${job.state == 'running' ? '<button class="btn ogc-btn ogc-btn-sm" data-act="stop">Stop</button>' : '<button class="btn ogc-btn ogc-btn-sm" data-act="show-job">Show</button>'}</div>`;
 }
 
-// A page when the linker made one; else its own words.
-export const jobView = job => (job && job.page && !job.dry && job.state != 'failed' ? { page: job.page } : { text: (job && job.text) || '' });
+// Notes for whoever maintains the models; they say nothing about the user's question.
+const TECHNICAL = /^\s*\[|UN API token|UN WPP API|og-token|free token|save the token|Dask|distributed|Warning:|warnings\.warn/;
+
+export function plainText(text){
+    return String(text || '').split('\n').filter(line => !TECHNICAL.test(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// A page when the linker made one; else its own words. A run that failed shows everything.
+export function jobView(job){
+    if (!job || job.state == 'none') return {};
+    if (job.page && !job.dry && job.state != 'failed') return { page: job.page };
+    if (job.state == 'running') return { empty: 'Working on it. The result comes here when it is ready.' };
+    return { text: job.state == 'failed' ? job.text : plainText(job.text) };
+}
