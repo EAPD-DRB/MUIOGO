@@ -186,7 +186,12 @@ the source table or run artifact it owns. The main paths are:
 | CLEWS import and installation | `Base.Class.js`, `ClewsInstall.js` | `UploadRoute.py`, `CaseImporter.py`, `API/Classes/Clews/` |
 | CLEWS execution and results | `DataFile.js`, `WebAPP/AppResults/Controller/Pivot.js` | `DataFileRoute.py`, `DataFileClass.py`, `CommodityPrice.py` |
 | OG country workspace and runs | `OGWorkspace.Class.js`, `OGCases.js`, `OGParameters.js`, `OGRuns.js` | `OGCoreRunRoute.py`, `OGCoreCase.py`, `RunJob.py`, `OGRunner.py`, `ogc_worker.py` |
-| OG–CLEWS coupling | Run-hook and patch endpoints under `/oglink` | `API/Classes/OGLink/`, `oglink/oglink/`; see `oglink/README.md` |
+| OG–CLEWS coupling | `OGLink.Class.js`, `OGLink.js`, `OGLink.Model.js` | `OGLinkRoute.py`, `API/Classes/OGLink/LinkJob.py` (the page's jobs), `PatchApply.py` (writes to a case), `PostRunHook.py`; the linker itself is `oglink/oglink/`, see `oglink/README.md` |
+
+The link page does no modelling. It starts the linker's own commands
+(`preflight`, `connect`, `simulate`) as one process at a time, shows the log's
+last lines, and shows the pages those commands write. Results go to
+`MUIOGO_OGLINK_RUNS_DIR` (default `~/.muiogo/oglink-runs`).
 
 Class filenames in the browser column without a directory prefix are under
 `WebAPP/Classes/`; controller filenames are under `WebAPP/App/Controller/`.

@@ -12,8 +12,10 @@ Create the example baseline
 2. Select **Baseline** under **Type**.
 3. Enter ``ZAF tax example`` under **Name**.
 4. Under **Description**, enter ``Unchanged country defaults``.
-5. Click **Create and edit**. The Parameters screen opens.
-6. Keep the defaults and click **Save**. Return to **Cases**.
+5. If the window shows **Industries**, keep **One industry for the whole
+   economy**.
+6. Click **Create and edit**. The Parameters screen opens.
+7. Keep the defaults and click **Save**. Return to **Cases**.
 
 **Check:** ``ZAF tax example`` appears with type **baseline**.
 
@@ -69,6 +71,12 @@ In the creation window, **Baseline** starts from country defaults.
 **Reform** uses the chosen baseline as its reference. **Based on** appears
 for reforms. **Description** is optional. **Create and edit** saves the new
 entry and opens its parameters. **Cancel** closes the window.
+
+**Industries** appears for a baseline when the country model also ships its own
+version with several industries, such as farming, manufacturing and
+electricity. Choose that version to link the economy with CLEWS or to see
+results by industry. It takes longer to solve. The choice belongs to the
+baseline and its reforms and cannot change later.
 
 Reform is disabled until a baseline exists. Use a unique name. If creation
 fails, read the message, correct the problem and try again.
