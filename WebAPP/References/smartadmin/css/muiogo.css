@@ -922,4 +922,7 @@ body.osy-mode-og .ogc-jcell select:not([multiple]):not([size]){
 .ogl-steps .fa{width:18px;color:#4b8a2a}
 .ogl-steps .ogl-now{color:#3a3f51;font-weight:600}
 .ogl-steps .ogl-now .fa{color:var(--osy-link)}
+.ogl-said{margin-top:22px;text-align:left}
+.ogl-said summary{cursor:pointer;text-align:center;color:var(--osy-link)}
+.ogl-said pre{margin:10px 0 0;border:0;background:#f7f8fa;max-height:45vh;overflow:auto;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;font-size:12px;color:#3a3f51}
 @media (max-width:900px){.ogl-layout{grid-template-columns:minmax(0,1fr)}}

@@ -210,11 +210,16 @@ export function steps(text){
     return ['Comparing the two models', ...slow];
 }
 
-export function stepList(all){
+// The connected case that a finished connection made, by the linker's own last words.
+export const madeCase = job => ((job && job.command == 'connect' && job.state == 'done' && /^(.+) is ready in MUIOGO\./m.exec(job.text)) || [])[1] || '';
+
+export function stepList(all, made, text){
     return `<ul class="ogl-steps">${all.map((step, i) => {
-        let now = i == all.length - 1;
+        let now = !made && i == all.length - 1;
         return `<li${now ? ' class="ogl-now" aria-current="step"' : ''}><i class="fa fa-${now ? 'cog fa-spin' : 'check'}"></i> ${esc(step)}</li>`;
-    }).join('')}</ul><p>The result comes here when it is ready.</p>`;
+    }).join('')}</ul>` + (!made ? '<p>The result comes here when it is ready.</p>'
+        : `<p><b>${esc(made)} is ready.</b> Choose what to try, then press Run.</p>
+            <details class="ogl-said"><summary>What the linker found on the way</summary><pre>${esc(plainText(text))}</pre></details>`);
 }
 
 // A page when the linker made one; else its own words. A run that failed shows everything.
@@ -222,5 +227,6 @@ export function jobView(job){
     if (!job || job.state == 'none') return {};
     if (job.page && !job.dry && job.state != 'failed') return { page: job.page };
     if (job.state == 'running') return { steps: steps(job.text) };
+    if (madeCase(job)) return { steps: steps(job.text), made: madeCase(job), said: job.text };
     return { text: job.state == 'failed' ? job.text : plainText(job.text) };
 }

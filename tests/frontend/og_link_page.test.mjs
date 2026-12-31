@@ -101,6 +101,12 @@ test('the right side shows a page, or plain words, or everything after a failure
     assert.deepEqual(M.jobView({state: 'done', dry: true, text: '[og_runner] x\nIn CLEWS\n'}), {text: 'In CLEWS'});
     assert.deepEqual(M.jobView({state: 'failed', page: 'a.html', text: '[og_runner] x\nERROR'}), {text: '[og_runner] x\nERROR'});
     assert.deepEqual(M.jobView({state: 'none'}), {});
+    let done = {state: 'done', command: 'connect', text: 'CLEWS solves B ...\n\n<My>_linked is ready in MUIOGO. It has A_LINKED.\nMake policies there'};
+    let view = M.jobView(done);
+    list = M.stepList(view.steps, view.made, view.said);
+    assert.equal(M.madeCase(done), '<My>_linked');
+    assert.ok(list.includes('<b>&lt;My&gt;_linked is ready.</b>') && !/ogl-now|comes here|<My>/.test(list) && list.match(/fa-check/g).length == 2);
+    assert.ok(!('made' in M.jobView({...done, state: 'running'})) && M.madeCase({...done, command: 'simulate'}) == '');
 });
 
 test('names from a case cannot add markup', () => {

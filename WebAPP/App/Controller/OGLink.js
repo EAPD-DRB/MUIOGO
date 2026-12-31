@@ -32,6 +32,7 @@ export default class OGLink {
             OGLink.choices = choices;
             OGLink.job = job;
             if (first && M.linkedCases(choices).length) OGLink.tab = 'scenario';
+            if (first) OGLink.forms.scenario.case = M.madeCase(job);
             if (!choices.linker.installed){
                 $('#oglLayout').hide();
                 $('#oglNote').html(`<div class="ogc-checknote ogc-checknote-warn">The link cannot run on this computer: ${esc(choices.linker.reason)}.</div>`);
@@ -66,7 +67,7 @@ export default class OGLink {
         $('#oglFrame').toggle(!!url);
         $('#oglOpen').toggle(!!url).attr('href', url || '#');
         $('#oglText').toggle(!url && !!content.text).text(content.text || '');
-        let list = content.steps ? M.stepList(content.steps) : null;
+        let list = content.steps ? M.stepList(content.steps, content.made, content.said) : null;
         $('#oglEmpty').toggle(!url && !content.text);
         if (!list) $('#oglEmpty').text(content.empty || 'Nothing to show yet. Check your two models, then connect them.');
         else if (list != OGLink.steps) $('#oglEmpty').html(list);   // drawn again only when it changed, or the wheel jumps
@@ -132,7 +133,10 @@ export default class OGLink {
         return OGLinkApi.getChoices().then(choices => {
             if (!OGLink.isCurrent(id)) return;
             OGLink.choices = choices;
-            if (job.state == 'done' && job.command == 'connect') OGLink.tab = 'scenario';
+            if (job.state == 'done' && job.command == 'connect'){
+                OGLink.tab = 'scenario';
+                OGLink.forms.scenario = { case: M.madeCase(job) };
+            }
             OGLink.render();
         }).catch(error => { if (OGLink.isCurrent(id)) Message.danger(esc(error)); });
     }
