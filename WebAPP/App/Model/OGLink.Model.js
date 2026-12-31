@@ -176,10 +176,12 @@ export function connectOptions(choices, form){
 }
 
 // ── what runs now, or ran last ───────────────────────────────────────────────
+// With spaces that never break, so a number stays with its unit.
 export function clock(seconds){
     let minutes = Math.floor(seconds / 60);
-    if (seconds < 60) return `${Math.round(seconds)} s`;
-    return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+    let text = seconds < 60 ? `${Math.round(seconds)} s`
+        : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+    return text.replaceAll(' ', '\u00a0');
 }
 
 export function jobLine(job){

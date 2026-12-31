@@ -108,5 +108,5 @@ test('names from a case cannot add markup', () => {
 });
 
 test('time reads as people say it', () => {
-    assert.deepEqual([5, 90, 3900].map(M.clock), ['5 s', '1 min', '1 h 5 min']);
+    assert.deepEqual([5, 90, 3900].map(x => M.clock(x).replaceAll('\u00a0', ' ')), ['5 s', '1 min', '1 h 5 min']);
 });
