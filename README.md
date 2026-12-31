@@ -47,7 +47,7 @@ One command takes you from a clean machine to a running MUIOGO.
 $f = "$env:TEMP\muiogo-install.ps1"; irm https://raw.githubusercontent.com/EAPD-DRB/MUIOGO/main/scripts/install.ps1 -OutFile $f; powershell -ExecutionPolicy Bypass -File $f
 ```
 
-This installer checks for Git, installs `uv` if needed, provisions a compatible Python version, clones MUIOGO, runs `uv sync` to create the project-local virtual environment and install dependencies, installs the GLPK and CBC solvers, and downloads the demo data.
+This installer checks for Git, installs `uv` if needed, provisions a compatible Python version, clones MUIOGO, runs `uv sync` to create the project-local virtual environment and install dependencies, installs the GLPK and CBC solvers, and downloads the demo data. On macOS and Linux the solvers come from [conda-forge](https://conda-forge.org) and go in `~/.local/opt/muiogo-solvers`; they need no Homebrew, no conda and no password.
 After the installation, the installer **automatically prompts to start MUIOGO**. To stop the server, press <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal.
 
 For additional installation options, including the download-then-run workflow and installer flags, see [scripts/QUICK_INSTALL.md](scripts/QUICK_INSTALL.md).

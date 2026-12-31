@@ -32,7 +32,19 @@ class Muiogo:
     """MUIOGO on small files: it copies a case, writes values, solves a run and deletes one."""
 
     def __init__(self, storage):
-        self.storage, self.asked, self.wants = storage, [], dict(WANTS)
+        self.storage, self.asked, self.wants, self.solved, self.edited = storage, [], dict(WANTS), [], {}
+
+    def write(self, url, case, run):
+        """The inputs of a run as the case is now: as they were, unless somebody edited them."""
+        path = self.storage / case / "res" / run / "data.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.edited.get(run) or (path.read_text() if path.is_file() else ""))
+
+    def run(self, url, case, run, solver):
+        self.solved.append(run)
+        self.solve(case, run)
+        self.write(url, case, run)
+        shutil.copy2(self.storage / case / "res" / run / "data.txt", self.storage / case / "res" / run / "data_processed.txt")
 
     def solve(self, case, run, **more):
         from test_connections import toy
@@ -123,7 +135,8 @@ def land(tmp_path, monkeypatch):
             (registry, "industries", lambda e: (INDUSTRIES, "Power")), (runtime, "export_baseline", export), (match, "rates_for", lambda *a: dict(RATES)),
             (linked, "growth_in_both", lambda *a: {"from": 2025, "to": 2026, "rows": [["Factories", 1.0, 1.5], ["homes", 1.1, 1.2]]}),
             (linked, "apply_via_muiogo", m.apply), (linked, "delete_run", m.delete), (linked, "is_running", lambda url: True),
-            (simulate, "is_running", lambda url: True), (simulate, "keep_run", keep), (simulate, "solve_run", lambda url, case, run, solver: m.solve(case, run)), (loop, "run_loop", run_loop),
+            (linked, "write_inputs", m.write), (linked, "solve_run", m.run),
+            (simulate, "is_running", lambda url: True), (simulate, "keep_run", keep), (simulate, "solve_run", m.run), (loop, "run_loop", run_loop),
             (provenance, "run_versions", lambda *a: {"linker": {"commit": "abc"}, "og_model_checkout": {"commit": "def"}, "og_env": {"ogcore": {"version": "1"}}})):
         monkeypatch.setattr(where, name, what)
     return out
@@ -223,9 +236,36 @@ def test_a_policy_made_later_needs_no_preparation(land, capsys):
     solved = len(land.muiogo.asked)
     go(land, "--case", "Land_linked", "--clews", "Green power")              # by its scenario; it was never solved
     said = capsys.readouterr().out
-    assert "CLEWS solves MINE, which has no results yet" in said and "READY" in said and len(land.muiogo.asked) == solved
+    assert "CLEWS solves MINE: it was not solved yet, or changed since" in said and "READY" in said and len(land.muiogo.asked) == solved
     (args,) = land.loops
     assert (args.case, args.base_caserun, args.policy_caserun, args.demand) == ("Land_linked", "NOW_LINKED", "MINE", None)
+
+
+def edit(land, run, value):
+    """Somebody changes a value of the run in MUIOGO, and does not solve it again."""
+    path = land.storage / "Land_linked/res" / run / "data.txt"
+    land.muiogo.edited[run] = path.read_text() + f"param Edited default 0 :=\nRE1 {value}\n;\n"
+
+
+def test_results_of_older_inputs_are_solved_again(land, capsys):
+    connect(land, "--policies", "LATER")
+    ask = ("--case", "Land_linked", "--clews", "LATER", "--replace")
+    go(land, *ask)
+    assert land.muiogo.solved == []                                         # nothing changed since: nothing is solved
+    edit(land, "LATER_LINKED", 7)
+    go(land, *ask, "--dry-run")
+    assert land.muiogo.solved == [] and "LATER_LINKED was not solved yet, or changed since. Without --dry-run" in capsys.readouterr().out
+    go(land, *ask)
+    go(land, *ask)
+    assert land.muiogo.solved == ["LATER_LINKED"]                           # also after the dry run wrote the new inputs, and once
+
+
+def test_a_base_run_that_was_edited_stops_before_anything_is_solved(land, capsys):
+    connect(land, "--policies", "LATER")
+    edit(land, "NOW_LINKED", 7)
+    with pytest.raises(SystemExit, match="was not run"):
+        go(land, "--case", "Land_linked", "--clews", "LATER")
+    assert "NOW_LINKED was changed after the models were connected" in capsys.readouterr().out and land.muiogo.solved == []
 
 
 def test_the_file_holds_what_was_put_in_and_the_answer(land):

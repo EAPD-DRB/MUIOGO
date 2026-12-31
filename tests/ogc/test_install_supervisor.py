@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 
+from Classes.Base import Config
 from Classes.OGCore.CalibrationRegistry import CalibrationRegistry
 from Classes.OGCore.InstallJob import InstallJob
 from Classes.OGCore.Installer import Installer
@@ -158,6 +159,33 @@ def test_run_installer_maps_cancel_timeout_and_real_exit(tmp_path, monkeypatch):
     res = Installer.run_installer(source_type="catalog", repo_name="OG-XX",
                                  dest_parent=str(tmp_path), catalog_key="og-xx", cancel=None)
     assert res["ok"] is False and "124" in res["error"] and "timed out" not in res["error"]
+
+
+def test_a_model_that_works_is_kept_when_only_the_installers_import_check_failed(tmp_path, monkeypatch):
+    """OG-Core's Windows installer takes any message Python prints at that check for a failure."""
+    monkeypatch.setattr(Installer, "ensure_installer_script", staticmethod(lambda: "dummy_script"))
+
+    def installer(says):
+        def run(cmd, log, **more):
+            python = Config.venv_python_path(tmp_path / "OG-XX" / ".venv")
+            python.parent.mkdir(parents=True)
+            python.write_text("")
+            (tmp_path / "OG-XX/pyproject.toml").write_text("[project]\nname = 'ogxx'\n")
+            log(says)
+            return 1, None
+        return staticmethod(run)
+
+    def install(says, works):
+        monkeypatch.setattr(Installer, "_stream", installer(says))
+        monkeypatch.setattr(Installer, "verify_import", staticmethod(lambda python, pkg: (works, "1.0" if works else "no such module")))
+        return Installer.run_installer(source_type="catalog", repo_name="OG-XX", dest_parent=str(tmp_path), catalog_key="og-xx")
+
+    check = "  [FAIL] OG-XX: import ogxx failed  (package not importable; check log above)"
+    broken = install(check, works=False)
+    assert not broken["ok"] and not (tmp_path / "OG-XX").exists()
+    other = install("  [FAIL] OG-XX: uv sync failed", works=True)
+    assert not other["ok"] and "uv sync failed" in other["error"] and not (tmp_path / "OG-XX").exists()
+    assert install(check, works=True)["ok"] and (tmp_path / "OG-XX").exists()
 
 
 def _run_over(tmp_path, monkeypatch):

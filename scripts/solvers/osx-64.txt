@@ -1,0 +1,23 @@
+# CBC 2.10.13 and GLPK 5.0 with the libraries they need, from conda-forge. setup_dev.py installs exactly these files.
+# To make a new list: micromamba create --dry-run --json --platform osx-64 -c conda-forge -p new coin-or-cbc=2.10.13 glpk=5.0
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/osx-64/libcxx-23.1.7-h88b51c2_0.conda#sha256:6c6399d61bc61263ef82a345d2672e3a03745d94d2d5dea3e3a1df2e3baae772
+https://conda.anaconda.org/conda-forge/osx-64/libzlib-1.3.2-ha1762fc_4.conda#sha256:6251fd09aed83011533d5ad3aa5ea3734a4f6bf930284129bc95c7963cb45e05
+https://conda.anaconda.org/conda-forge/osx-64/bzip2-1.0.8-h374f1ed_10.conda#sha256:4ed83961876dc8844a6f0df49c07b408efbaea275ffb0b37133e24c006990b3a
+https://conda.anaconda.org/conda-forge/osx-64/llvm-openmp-23.1.7-h6158462_0.conda#sha256:127c799086f485fb6d742cd15d6c0645b490d5ceb49da0a007a6822578f38fc1
+https://conda.anaconda.org/conda-forge/osx-64/gmp-6.3.0-h65442b7_3.conda#sha256:64368a142b262c400cf15e649bfeca1d07cf41f39521e5284036c42533a2dad5
+https://conda.anaconda.org/conda-forge/osx-64/_openmp_mutex-4.5-8_kmp_llvm.conda#sha256:09ba32614a1512b729e3cb608b0714c24654f37b5d0f8239bdb77d7be0ede4f7
+https://conda.anaconda.org/conda-forge/osx-64/glpk-5.0-h3cb5acd_0.tar.bz2#sha256:da922f4e6b893dce75e04d1ac28fc02301554cc0a3e80e6e768d44bc3a9cc1f0
+https://conda.anaconda.org/conda-forge/osx-64/libgcc-16.2.0-h13771c8_10.conda#sha256:9e90ffdfd0c329cb4f3a4783cefba1c8ccb4e4b11008a359f152610e74188110
+https://conda.anaconda.org/conda-forge/osx-64/libgfortran5-16.2.0-h2539e6c_10.conda#sha256:8ae22325dbf49ad16eaae3d5d9e04df1375bcbda3042752a0320ea44e6d2405a
+https://conda.anaconda.org/conda-forge/osx-64/libgfortran-16.2.0-h7e5c614_10.conda#sha256:7957cbf31756068cd33a5da9758342ec1319f219579842270ea9be8b12080457
+https://conda.anaconda.org/conda-forge/osx-64/libopenblas-0.3.34-openmp_h5c7ac21_1.conda#sha256:0c12ff69cf8e62948ffdf92845cf61119a19f5d78dca44deb5d4e4c441383d55
+https://conda.anaconda.org/conda-forge/osx-64/libblas-3.11.0-12_he492b99_openblas.conda#sha256:14825c7b54cba4e827ecf66661a5908aadd48cbd4c556a9f81cc86c17d0ae87c
+https://conda.anaconda.org/conda-forge/osx-64/liblapack-3.11.0-12_h859234e_openblas.conda#sha256:73e89e6ef5a682cb109d71e2506d9ee0adb3becf9862c5c6ad0ed8d886fce1b4
+https://conda.anaconda.org/conda-forge/osx-64/libcblas-3.11.0-12_h9b27e0a_openblas.conda#sha256:9be2c4ebfb66f79c584ab4280077cb62248e873b95427b7687e74c352c1e6d4a
+https://conda.anaconda.org/conda-forge/osx-64/coin-or-utils-2.11.14-h6ee3ae8_1.conda#sha256:9a9b16962349b3a7dc1d1016a33c041b41439019b1dd7aac927cdabc1db4a85c
+https://conda.anaconda.org/conda-forge/osx-64/liblapacke-3.11.0-12_h94b3770_openblas.conda#sha256:054c73aa88b6e5e7396613b61ef56752913442c70c2bc1d32919c998531bc953
+https://conda.anaconda.org/conda-forge/osx-64/coin-or-osi-0.108.12-hdaf639c_3.conda#sha256:8cb2a84672641d3a7f124b697dbb9aefa271c6727247647d2d5a1b296fef3046
+https://conda.anaconda.org/conda-forge/osx-64/coin-or-clp-1.17.11-hcee02d7_3.conda#sha256:3c5b90d19189bbb37995b88cf5b354d01af5586886be615b35df45b0062dd61b
+https://conda.anaconda.org/conda-forge/osx-64/coin-or-cgl-0.60.10-hd6b1f2b_1.conda#sha256:d24abe306ba889dc0df68d318be0308e5bbefb8e64ac4736083ce733e8b6c32d
+https://conda.anaconda.org/conda-forge/osx-64/coin-or-cbc-2.10.13-h91c1f21_1.conda#sha256:f1d4a5d70c6a92fe541b2f7e5aaa62c29330c947bc1e3686c8311f22d18fb19a

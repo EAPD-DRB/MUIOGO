@@ -283,6 +283,70 @@ def _answers(port):
         return False
 
 
+_IN_USE = []        # this MUIOGO's own marks; the system lets go of them when it ends, however it ends
+
+
+def _held(path):
+    """The file, locked for this MUIOGO; None when another MUIOGO that is running now holds it."""
+    mark = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            mark.seek(0)
+            msvcrt.locking(mark.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        mark.close()
+        return None
+    return mark
+
+
+def _shared(folder):
+    """Whether another running MUIOGO, on another port, works in this folder too. This one is counted from now on."""
+    marks = Path(folder) / ".in_use"
+    marks.mkdir(parents=True, exist_ok=True)
+    others = False
+    for path in marks.glob("*.lock"):
+        mark = _held(path)
+        if mark is None:
+            others = True
+        else:                       # the MUIOGO that made it has ended
+            mark.close()
+            path.unlink(missing_ok=True)
+    _IN_USE.append(_held(marks / f"{os.getpid()}.lock"))
+    return others
+
+
+def _end_what_was_left_behind():
+    """End or mark as failed what an earlier MUIOGO left unfinished, in the folders that no other running MUIOGO uses."""
+    steps = {
+        # An install left mid-flight by a restart would read as installing forever. Cases used to be stored by name
+        # alone: they move under their country before the runs are looked at. A run that was going is marked failed,
+        # and its worker ended if it outlived the server.
+        Config.OGC_DATA_STORAGE: (InstallJob.reconcile_interrupted_jobs, OGCoreCase.migrate_flat_cases,
+                                  RunJob.reconcile_interrupted_runs),
+        Config.OGLINK_RUNS_DIR: (LinkJob.reconcile_interrupted_job,),
+        Config.CLEWS_DATA_STORAGE: (ClewsInstallJob.reconcile_interrupted_jobs,),
+    }
+    log = logging.getLogger(__name__)
+    for folder, todo in steps.items():
+        try:
+            if _shared(folder):
+                log.info("Another MUIOGO works in %s too; its work is left alone.", folder)
+                continue
+        except OSError:
+            log.warning("Could not see whether another MUIOGO works in %s; what is unfinished there is left alone.",
+                        folder, exc_info=True)
+            continue
+        for step in todo:
+            try:
+                step()
+            except Exception:
+                log.warning("%s failed at startup.", step.__qualname__, exc_info=True)
+
+
 if __name__ == '__main__':
 # if __name__ == 'app':
     #potrebno radi module js importa u index.html ES6 modules
@@ -291,44 +355,15 @@ if __name__ == '__main__':
     mimetypes.add_type('application/javascript', '.js')
     port = int(os.environ.get("PORT", 5002))
 
-    # Everything below ends work that an earlier MUIOGO left behind. While that one still
-    # answers, it left nothing behind: starting MUIOGO twice must not end its runs.
     if _answers(port):
         print(f"MUIOGO, or another program, already answers at http://127.0.0.1:{port}. Open that address, "
               "or set PORT to another number to start a second MUIOGO.", file=sys.stderr)
         sys.exit(1)
 
-    # Fail any OG install left mid-flight by a previous restart, so it does not read as
-    # installing forever. Runs when the server actually starts, not on mere import. Note:
-    # this is tied to launching via `python app.py`; a WSGI loader that imports app:app
-    # would need to call this itself.
-    InstallJob.reconcile_interrupted_jobs()
-
-    # Cases used to be stored by name alone. Move any left from that layout under
-    # their country first, so the reconcile below walks a single consistent shape.
-    try:
-        OGCoreCase.migrate_flat_cases()
-    except Exception:
-        logging.getLogger(__name__).warning(
-            "Could not migrate flat OG-Core cases at startup.", exc_info=True)
-
-    # Same for a model run the previous process left behind: mark it failed and kill
-    # its worker if that process somehow outlived the server.
-    try:
-        RunJob.reconcile_interrupted_runs()
-    except Exception:
-        logging.getLogger(__name__).warning(
-            "Could not reconcile interrupted runs at startup.", exc_info=True)
-
-    # And for a run of the linker.
-    try:
-        LinkJob.reconcile_interrupted_job()
-    except Exception:
-        logging.getLogger(__name__).warning(
-            "Could not end the linker run of the last session.", exc_info=True)
-
-    # Same for CLEWs country installs left mid-flight by a restart.
-    ClewsInstallJob.reconcile_interrupted_jobs()
+    # Runs when the server actually starts, not on mere import. Note: this is tied to
+    # launching via `python app.py`; a WSGI loader that imports app:app would need to
+    # call this itself.
+    _end_what_was_left_behind()
 
     # Bring the CLEWs case registry in line with DataStorage: cases added by hand
     # are indexed (as unmanaged unless they carry a provenance sidecar), cases

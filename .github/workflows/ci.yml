@@ -73,6 +73,32 @@ jobs:
         working-directory: oglink
         run: python -m pytest
 
+  solvers:
+    # As on a new user's computer: nothing from Homebrew, and no password.
+    name: Solvers (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt "pytest>=7"
+
+      - name: Download the solvers and solve with them
+        env:
+          MUIOGO_TEST_DOWNLOADS: "1"
+        run: pytest tests/test_setup_solvers.py -v
+
   linker-windows:
     name: Linker tests (Windows)
     runs-on: windows-latest
