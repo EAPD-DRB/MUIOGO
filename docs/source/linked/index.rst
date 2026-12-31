@@ -83,5 +83,6 @@ can start a few minutes later.
      - Export the linked case. It holds its scenarios, so another person with
        the same country model can repeat them by name.
 
-The link's own guides, in ``oglink/docs``, explain what passes between the two
-models and which differences between them matter for which plan.
+The link's own guides are in ``oglink/docs``. ``the-nine-connections.md`` shows
+in pictures what passes between the two models. ``linked-baseline.md`` says
+which differences between them matter for which plan.
