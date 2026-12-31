@@ -22,6 +22,7 @@ from Classes.Base import Config
 from Classes.OGCore.CalibrationRegistry import CalibrationRegistry
 from Classes.OGCore.OGCoreCase import OGCoreCase
 from Classes.OGCore.OGRunner import process_cmdline
+from Classes.OGLink.PatchApply import OGLinkPatch
 from Classes.OGLink.PostRunHook import PostRunHook
 
 logger = logging.getLogger(__name__)
@@ -197,6 +198,8 @@ class LinkJob:
         with cls._lock:
             if cls._process is not None and cls._process.poll() is None:
                 raise LinkJobError(f"The link is busy with: {cls._state['title']}. Wait for it, or stop it.", 409)
+            if "--muiogo-url" in full and "--dry-run" not in args and OGLinkPatch.solving():
+                raise LinkJobError("CLEWS still finishes the solve of the run that was stopped. Try again in a few minutes.", 409)
             folder = Path(Config.OGLINK_RUNS_DIR) / "job"
             folder.mkdir(parents=True, exist_ok=True)
             env = {**cls._env(), "MUIOGO_OG_DATA_DIR": str(Config.OGC_DATA_STORAGE), "PYTHONUNBUFFERED": "1"}

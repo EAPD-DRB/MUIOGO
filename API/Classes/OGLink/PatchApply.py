@@ -44,6 +44,7 @@ Rules (docs: .claude/OGLINK-HANDOFF.md):
 import random
 import shutil
 import tempfile
+import threading
 from collections import Counter
 from datetime import datetime, UTC
 from pathlib import Path
@@ -386,9 +387,36 @@ class OGLinkPatch:
                       | {f"{name} {word}" for name, word in before - after})
 
     # ── the orchestrator ──────────────────────────────────────────────────────
+    # Copies in which CLEWS solves now. A linker that is stopped does not stop
+    # the solve it asked for, and a new one must not remake the copy under it.
+    _solving = set()
+    _solving_lock = threading.Lock()
+
     @classmethod
-    def apply(cls, patch, base_caserun, caserun_name=None, copy_name=None,
-              solver="CBC", overwrite_copy=False, add_to_copy=False):
+    def solving(cls):
+        with cls._solving_lock:
+            return sorted(cls._solving)
+
+    @classmethod
+    def apply(cls, patch, base_caserun, copy_name=None, **options):
+        """One solve at a time in a copy. See _apply for the rest."""
+        if not copy_name:                       # it gets a new name of its own
+            return cls._apply(patch, base_caserun, **options)
+        with cls._solving_lock:
+            if copy_name in cls._solving:
+                raise OGLinkPatchError(
+                    f"CLEWS still solves in {copy_name!r}. Wait for it, then "
+                    "try again", http=409)
+            cls._solving.add(copy_name)
+        try:
+            return cls._apply(patch, base_caserun, copy_name=copy_name, **options)
+        finally:
+            with cls._solving_lock:
+                cls._solving.discard(copy_name)
+
+    @classmethod
+    def _apply(cls, patch, base_caserun, caserun_name=None, copy_name=None,
+               solver="CBC", overwrite_copy=False, add_to_copy=False):
         """The W1 entry point. Returns the result dict; raises OGLinkPatchError
         with structured details on any blocker, finding, or solve failure."""
         case = patch.get("case")

@@ -141,6 +141,20 @@ def test_a_changed_structure_leaves_an_existing_copy_as_it_was(case, client, mon
     assert {p: p.read_bytes() for p in (case / "Pair").rglob("*") if p.is_file()} == before
 
 
+def test_a_copy_in_which_clews_solves_is_not_remade(case, client, monkeypatch):
+    from Classes.OGLink.PatchApply import OGLinkPatch, OGLinkPatchError
+    seen = []
+
+    def solve(self, *a):
+        with pytest.raises(OGLinkPatchError, match="still solves in 'Pair'") as refused:
+            OGLinkPatch.apply({}, "BASE", copy_name="Pair", overwrite_copy=True)
+        seen.append(refused.value.http)
+        return {"status_code": "error", "timer": ""}
+    monkeypatch.setattr(DataFile, "run", solve)
+    assert ask(client, [rate("SOLAR", 0.1)], copy_name="Pair")[0] == 500
+    assert seen == [409] and OGLinkPatch.solving() == []
+
+
 def test_a_copy_of_a_copy_starts_with_no_runs_of_its_own(case, client):
     assert ask(client, [rate("SOLAR", 0.1)], copy_name="Pair", caserun_name="BASE_2")[0] == 200
     r = client.post("/oglink/applyPatch", json={"patch": {"case": "Pair", "changes": [rate("SOLAR", 0.2)]},

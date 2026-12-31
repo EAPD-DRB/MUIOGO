@@ -99,7 +99,7 @@ const folderName = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replac
 export function scenarioState(choices, form){
     let now = scenarioChoice(choices, form);
     let name = form.named ? form.name : suggestedName(now);
-    let taken = !!now.kase && ((now.kase.scenarios || []).includes(name) || (choices.taken || []).includes(folderName(name)));
+    let taken = !!now.kase && [...(now.kase.scenarios || []).map(folderName), ...(choices.taken || [])].includes(folderName(name));
     let empty = !now.from && now.clews == 'none' && now.og == 'none';
     return { now, name, taken, empty, off: empty || !folderName(name) || (taken && !form.replace) };
 }

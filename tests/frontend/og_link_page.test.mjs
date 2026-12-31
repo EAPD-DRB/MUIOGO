@@ -73,6 +73,7 @@ test('a name is taken by its folder, also by a stopped run or another case, and 
     assert.equal(M.scenarioOptions(some, {replace: true}).replace, true);
     assert.ok(!('replace' in M.scenarioOptions(some, {replace: true, named: true, name: 'New'})));
     assert.ok(M.scenarioState(some, {named: true, name: '!!!'}).off);
+    assert.ok(M.scenarioState(choices, {named: true, name: 'FIRST try'}).taken);       // the same folder as "First try"
 });
 
 test('a copy of a connected case is explained', () => {

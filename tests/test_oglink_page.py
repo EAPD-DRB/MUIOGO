@@ -1,5 +1,8 @@
 """What the link page asks for: the choices, a job, its pages. The linker is replaced by a small stand-in process."""
 import json
+import os
+import socket
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -228,6 +231,24 @@ def test_one_job_at_a_time_and_it_can_be_stopped(world, client):
     stopped = client.post("/oglink/stopJob", json={})
     assert stopped.status_code == 200 and finished(client)["state"] == "stopped"
     assert client.post("/oglink/stopJob", json={}).status_code == 409
+
+
+def test_a_run_waits_for_the_solve_that_a_stopped_run_asked_for(world, client, monkeypatch):
+    from Classes.OGLink.PatchApply import OGLinkPatch
+    monkeypatch.setattr(OGLinkPatch, "_solving", {"Open_linked_loop"})
+    status, answer = post(client, "simulate", case="Open_linked", clews="PLAN_L", name="Next")
+    assert status == 409 and "still finishes the solve" in answer["message"]
+    assert post(client, "simulate", case="Open_linked", clews="PLAN_L", name="Next", dry_run=True)[0] == 200
+
+
+def test_a_second_muiogo_leaves_the_runs_of_the_first_alone(tmp_path):
+    """It stops before it ends what an earlier MUIOGO left behind."""
+    with socket.create_server(("127.0.0.1", 0)) as first:
+        port = first.getsockname()[1]
+        done = subprocess.run([sys.executable, "app.py"], cwd=Path(Config.__file__).parents[2], capture_output=True, text=True, timeout=60,
+                              env={**os.environ, "PORT": str(port), "MUIOGO_OG_DATA_DIR": str(tmp_path / "og"), "MUIOGO_OGLINK_RUNS_DIR": str(tmp_path / "runs")})
+    assert done.returncode == 1 and f"already answers at http://127.0.0.1:{port}" in done.stderr
+    assert not (tmp_path / "og").exists()
 
 
 def test_a_run_that_fails_says_what_the_linker_said(world, client):

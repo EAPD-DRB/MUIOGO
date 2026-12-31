@@ -42,7 +42,7 @@ export default class OGLink {
             OGLink.showJob();
             if (job.state == 'running') OGLink.follow();
         }).catch(error => {
-            if (OGLink.isCurrent(id)) Message.danger(error);
+            if (OGLink.isCurrent(id)) Message.danger(esc(error));
         });
     }
 
@@ -89,12 +89,12 @@ export default class OGLink {
             if (!OGLink.isCurrent(id)) return;
             OGLink.shown = null;                            // it is the same address with new contents
             OGLink.show('scenarios', answer.page ? { page: answer.page } : { empty: 'No scenario was run yet.' });
-        }).catch(error => { if (OGLink.isCurrent(id)) Message.danger(error); });
+        }).catch(error => { if (OGLink.isCurrent(id)) Message.danger(esc(error)); });
     }
 
     // ── a job ───────────────────────────────────────────────────────────────
     static start(command, options){
-        let id = visit;
+        let id = visit, before = OGLink.job;
         OGLink.job = { state: 'running', title: 'starting', seconds: 0 };
         OGLink.render();
         return OGLinkApi.startJob(command, options).then(job => {
@@ -105,7 +105,9 @@ export default class OGLink {
             OGLink.follow();
         }).catch(error => {
             if (!OGLink.isCurrent(id)) return;
-            Message.warning(error);
+            Message.warning(esc(error));
+            OGLink.job = before;                            // also when the server does not answer the next question either
+            OGLink.render();
             return OGLink.refresh();
         });
     }
@@ -132,7 +134,7 @@ export default class OGLink {
             OGLink.choices = choices;
             if (job.state == 'done' && job.command == 'connect') OGLink.tab = 'scenario';
             OGLink.render();
-        }).catch(error => { if (OGLink.isCurrent(id)) Message.danger(error); });
+        }).catch(error => { if (OGLink.isCurrent(id)) Message.danger(esc(error)); });
     }
 
     static act(act, element){
@@ -142,7 +144,10 @@ export default class OGLink {
         if (act == 'show-job') OGLink.showJob();
         if (act == 'check' || act == 'connect') return OGLink.start(act == 'check' ? 'preflight' : 'connect', M.connectOptions(OGLink.choices, forms.connect));
         if (act == 'preview' || act == 'run') return OGLink.start('simulate', Object.assign(M.scenarioOptions(OGLink.choices, forms.scenario), act == 'preview' ? { dry_run: true } : {}));
-        if (act == 'stop') return OGLinkApi.stopJob().then(() => OGLink.refresh()).catch(error => Message.warning(error));
+        if (act == 'stop') return OGLinkApi.stopJob().then(() => OGLink.refresh()).catch(error => {
+            Message.warning(esc(error));
+            return OGLink.refresh();                        // it can have ended by itself
+        });
     }
 
     // A choice draws the form again, and the keyboard stays where it was.

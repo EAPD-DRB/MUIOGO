@@ -10,6 +10,7 @@ import logging
 import os
 import secrets
 import signal
+import socket
 import sys
 import time
 import warnings
@@ -273,6 +274,15 @@ def _install_shutdown_handlers():
             # Not the main thread, or a platform without this signal: skip.
             pass
 
+def _answers(port):
+    """Whether a program on this computer already listens on this port."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
 if __name__ == '__main__':
 # if __name__ == 'app':
     #potrebno radi module js importa u index.html ES6 modules
@@ -280,6 +290,13 @@ if __name__ == '__main__':
     import mimetypes
     mimetypes.add_type('application/javascript', '.js')
     port = int(os.environ.get("PORT", 5002))
+
+    # Everything below ends work that an earlier MUIOGO left behind. While that one still
+    # answers, it left nothing behind: starting MUIOGO twice must not end its runs.
+    if _answers(port):
+        print(f"MUIOGO, or another program, already answers at http://127.0.0.1:{port}. Open that address, "
+              "or set PORT to another number to start a second MUIOGO.", file=sys.stderr)
+        sys.exit(1)
 
     # Fail any OG install left mid-flight by a previous restart, so it does not read as
     # installing forever. Runs when the server actually starts, not on mere import. Note:
