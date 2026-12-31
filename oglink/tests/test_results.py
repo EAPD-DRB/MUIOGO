@@ -104,8 +104,8 @@ def test_the_years_of_the_debt_rule_are_marked(folder):
     assert main["GDP"]["since"] == 2028 and "since" not in main["Greenhouse gas emissions"] and "since" not in nine["Cost of supply"]["figures"][0]
     assert d["debt_rule"].startswith("From 2028 (shaded)") and d["debt_rule"].endswith("In 2030 the scenario adds a cut of 0.35% of GDP to that.")
     results.write(folder)
-    drawn = (folder / "figures/main-gdp.svg").read_text()
-    assert "debt rule from 2028" in drawn and f"2027: \u2212{-GDP[0]:.2f}%" in drawn and "a cut of 0.35% of GDP" in (folder / "results.html").read_text()
+    drawn = (folder / "figures/main-gdp.svg").read_text(encoding="utf-8")
+    assert "debt rule from 2028" in drawn and f"2027: \u2212{-GDP[0]:.2f}%" in drawn and "a cut of 0.35% of GDP" in (folder / "results.html").read_text(encoding="utf-8")
 
 
 def test_an_economy_without_a_debt_rule_marks_nothing(folder):
