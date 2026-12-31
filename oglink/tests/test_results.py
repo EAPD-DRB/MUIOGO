@@ -129,6 +129,23 @@ def test_electricity_is_told_by_its_source(folder):
     assert [results._source(w) for w in ("Coal power plant with gas cofiring", "Onshore wind", "Imports")] == ["Other", "Wind", "Other"]
 
 
+def test_the_sources_that_a_plan_moves_most_are_said_in_words(monkeypatch):
+    made = {"base": {2025: {"Coal": 1.0}, 2030: {"Coal": 8.0, "Gas": 1.0, "Solar": 1.0}, 2040: {"Coal": 5.0, "Hydro": 5.0}},
+            "plan": {2025: {"Coal": 1.0}, 2030: {"Coal": 8.0, "Gas": 1.0, "Solar": 1.0}, 2040: {"Coal": 1.0, "Hydro": 5.0, "Wind": 4.0}}}
+    monkeypatch.setattr(results, "electricity", lambda *a: made)
+    assert results.mix_in_words("", "", None, 2025, 2040) == "in 2040 coal 50% -> 10%, wind 0% -> 40%"       # nothing moves in 2030
+
+
+def test_the_page_shows_what_customers_and_the_budget_pay(folder):
+    path = folder / "round2/coupled/oglink_manifest.json"
+    d = json.loads(path.read_text())
+    d["provenance"][-1] = {"channel": "who_pays", "customers_still_pay_musd": {"2030": 3000.0}, "moved_musd": {"2030": -800.0}, "home_electricity_musd": {"2030": -800.0}}
+    path.write_text(json.dumps(d))
+    pay, bills = results.collect(folder)["nine"][8]["figures"]
+    assert pay["series"] == [["customers", [[2030, 3.0]]], ["the public budget", [[2030, 0.8]]]]
+    assert "customers paying all of it" in bills["unit"] and bills["series"] == [["homes, electricity", [[2030, -0.8]]]]
+
+
 def test_what_each_connection_adds(folder):
     (folder / "each_channel").mkdir()
     with open(folder / "each_channel/each_channel.csv", "w", newline="") as f:

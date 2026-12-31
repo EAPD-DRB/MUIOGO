@@ -147,3 +147,19 @@ def test_the_command_needs_results(tmp_path):
         cli.main(["preflight", "--country", "og-phl", "--clews-base", str(tmp_path / "nothing")])
     with pytest.raises(SystemExit, match="--case and --base"):
         cli.main(["preflight", "--country", "og-phl"])
+
+
+def test_a_linked_case_is_checked_with_the_economy_it_was_linked_to(tmp_path, monkeypatch):
+    (tmp_path / "Land_linked/res/NOW/csv").mkdir(parents=True)
+    (tmp_path / "Land_linked/oglink").mkdir()
+    (tmp_path / "solved").mkdir()
+    (tmp_path / "Land_linked/genData.json").write_text("{}")
+    (tmp_path / "Land_linked/oglink/linked.json").write_text(json.dumps({"case": "Land_linked", "og_baseline": str(tmp_path / "solved")}))
+    asked = []
+    monkeypatch.setattr(preflight, "look", lambda c, og_baseline, out: asked.append(og_baseline) or (_ for _ in ()).throw(ValueError("enough")))
+    monkeypatch.setattr(preflight.clews_parts, "with_its_grid", lambda c, base: c)
+    command = ["preflight", "--country", "og-phl", "--case", "Land_linked", "--base", "NOW", "--datastorage", str(tmp_path), "--out", str(tmp_path / "out")]
+    for more in ([], ["--og-baseline", "mine"]):
+        with pytest.raises(SystemExit, match="enough"):
+            cli.main([*command, *more])
+    assert asked == [str(tmp_path / "solved"), "mine"]

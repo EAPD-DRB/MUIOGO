@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from . import clews_case, clews_parts, connections, figure, lcoe, measures
-from .fixes import fix
+from .fixes import command, fix
 
 TEMPLATE = Path(__file__).with_name("data") / "results_page.html"
 TO_ECONOMY, TO_CLEWS = "CLEWS \u2192 economy", "Economy \u2192 CLEWS"
@@ -49,7 +49,7 @@ class Saved:
             self.scenario = clews_case.read_json(self.folder / "scenario.json")
             k = self.scenario["agreed"]["round"]
         except (OSError, ValueError, KeyError) as exc:
-            raise ValueError(fix(f"{self.folder} holds no finished scenario", "run it with: python -m oglink simulate --help")) from exc
+            raise ValueError(fix(f"{self.folder} holds no finished scenario", f"run it with: {command('simulate')} --help")) from exc
         self.round = self.folder / f"round{k}" / "coupled"
         m = self.manifest = clews_case.read_json(self.round / "oglink_manifest.json")
         self.said = {c["channel"]: c for c in m["provenance"]}
@@ -145,23 +145,34 @@ def _source(words) -> str:
     return hits[0] if len(hits) == 1 else "Other"
 
 
-def electricity(s) -> dict:
+def electricity(base_csv, plan_csv, country, start, last) -> dict:
     """{"base" | "plan": {year: {source: TWh or the case's unit}}} of what feeds the grid."""
-    gen = s.base_csv.parents[2] / "genData.json"
+    gen = Path(base_csv).resolve().parents[2] / "genData.json"
     names = {t["Tech"]: f"{t.get('Desc') or ''} {t['Tech'].replace('_', ' ')}" for t in clews_case.read_json(gen).get("osy-tech", [])} if gen.is_file() else {}
-    codes, out = set(lcoe.supply_codes(getattr(s.country(), "busbar_electricity", None))), {}
-    for which, d in (("base", s.base_csv), ("plan", s.plan_csv)):
+    codes, out = set(lcoe.supply_codes(getattr(country, "busbar_electricity", None))), {}
+    for which, d in (("base", base_csv), ("plan", plan_csv)):
         made, used = (lcoe._read_long(str(d), stem) for stem in (lcoe.PROD_STEM, lcoe.USE_STEM))
         stores = set(used[used["f"].isin(codes) & (used["v"] > 1e-9)]["t"])
         made = made[made["f"].isin(codes) & ~made["t"].isin(stores)]
         kind = made["t"].map(lambda t: _source(names.get(t, t.replace("_", " "))))
         by = made.assign(kind=kind).groupby(["y", "kind"])["v"].sum()
-        out[which] = {int(y): {k: float(v) for k, v in by[y].items() if v > 1e-9} for y in by.index.levels[0] if s.start <= y <= s.last}
+        out[which] = {int(y): {k: float(v) for k, v in by[y].items() if v > 1e-9} for y in by.index.levels[0] if start <= y <= last}
     return out
 
 
+def mix_in_words(base_csv, plan_csv, country, start, last) -> str:
+    """The sources of electricity that a plan moves most, in % of all electricity: "in 2040 coal 67% -> 38%, gas 12% -> 35%"."""
+    made, says = electricity(base_csv, plan_csv, country, start, last), []
+    for year in sorted(y for y in made["base"] if y % 10 == 0 and y > start and y in made["plan"]):
+        a, b = ({k: 100 * v / sum(by.values()) for k, v in by.items()} for by in (made["base"][year], made["plan"][year]))
+        moved = sorted((k for k in {*a, *b} if abs(b.get(k, 0.0) - a.get(k, 0.0)) >= 1), key=lambda k: (-abs(b.get(k, 0.0) - a.get(k, 0.0)), k))[:3]
+        if moved:
+            says.append(f"in {year} " + ", ".join(f"{k.lower()} {a.get(k, 0.0):.0f}% -> {b.get(k, 0.0):.0f}%" for k in moved))
+    return "; ".join(says)
+
+
 def _mix(s) -> dict | None:
-    made = electricity(s)
+    made = electricity(s.base_csv, s.plan_csv, s.country(), s.start, s.last)
     years = [y for y in made["base"] if y % 10 == 0 and y in made["plan"]][-3:]
     if not years:
         return None
@@ -234,8 +245,8 @@ def _nine(s) -> list:
          _figure("People and their work", CHANGE, [("adults", s.path(100 * (s.adults - 1))),
                  ("work per adult", [[int(y), round(100 * v, 5)] for y, v in sorted(ill.items()) if int(y) <= s.last])], 2, "%")),
         (_figure("Carbon payments", BN, [("", s.sent("carbon_payments", "moved_musd"))]), _figure("Who pays them", BN, seen(who("carbon_payments")))),
-        (_figure("What the budget pays", BN, [("", s.sent("who_pays", "moved_musd", -0.001))]),
-         _figure("Whose bills change", BN, seen(who("who_pays"))))]
+        (_figure("Who pays the extra cost", "billion US$ a year", [("customers", s.sent("who_pays", "customers_still_pay_musd")), ("the public budget", s.sent("who_pays", "moved_musd", -0.001))]),
+         _figure("Whose bills the budget makes smaller", "billion US$ a year, change from customers paying all of it", seen(who("who_pays"))))]
 
 
 def collect(folder) -> dict:

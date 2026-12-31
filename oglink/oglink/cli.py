@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import clews_io, clews_parts, experiments
@@ -294,7 +295,7 @@ def main(argv=None, *, solve_reform=None):
     for stream in (sys.stdout, sys.stderr):                     # a Windows console may lack a letter that a name or a unit has
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
-    ap = argparse.ArgumentParser(prog="oglink")
+    ap = argparse.ArgumentParser(prog=os.environ.get("OGLINK_COMMAND", "oglink"))
     sub = ap.add_subparsers(dest="cmd")
 
     rp = sub.add_parser("run", help="run a named experiment")

@@ -8,10 +8,12 @@ agree (loop.py), and keeps ``scenario.json`` with the results: every value that 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -27,7 +29,7 @@ from . import (
     runtime,
     scenarios,
 )
-from .fixes import fix, nearest
+from .fixes import command, fix, nearest
 from .muiogo_client import is_running, keep_run, solve_run
 from .scenario import _money, _parts, _said_by, cheaper_equipment, tell
 
@@ -83,7 +85,7 @@ def asked(args) -> Scenario:
                  changed=any(getattr(args, k) not in (None, []) for k in ("clews", "og", *MONEY)),
                  choices={k: v for k in MONEY if (v := _choice(k, given(k, old["who_pays"].get(k))))})
     if not s.case:
-        raise ValueError(fix("the scenario needs a linked case", "name it with --case; make one with: python -m oglink connect --help"))
+        raise ValueError(fix("the scenario needs a linked case", "name it with --case; make one with: " + command("connect") + " --help"))
     if not (s.policy_run or s.og_reform or s.og_changes):
         raise ValueError(fix("the scenario changes nothing", "name a policy of the linked case with --clews, a solved reform of the OG model with --og, or both"))
     if s.og_reform:
@@ -239,7 +241,7 @@ def compare(old: dict, new: dict, other=None) -> str:
     row, year = max(far, key=far.get)
     size, name = far[row, year], next((r[2] for r in loop.ROWS if r[1] == row), row)
     if other:
-        return f"The change from {other!r}: at most {size:.2f} points, in {name}, {year}. To see both: python -m oglink scenarios"
+        return f"The change from {other!r}: at most {size:.2f} points, in {name}, {year}. To see both: {command('scenarios')}"
     return (f"The answer is the one in the file (largest difference {size:.4f} points)." if size <= SAME_ANSWER else
             f"The answer is NOT the one in the file. Largest difference: {name}, {size:.2f} points in {year}.")
 
@@ -265,7 +267,7 @@ def check(s: Scenario, *, datastorage=None) -> Checked:
     c = out.country = with_choices(replace(known, scenario=replace(known.scenario, name=s.name, base_dir=dirs[0], reform_dir=dirs[1])), s.choices)
     if linked.mark_of_inputs(dirs[0]) != out.record["base_run_mark"]:
         out.problems.append(fix(f"the base run {base} was changed after the models were connected", "undo the change and solve it again, or connect the "
-                                "changed case to the OG baseline with: python -m oglink connect --help"))
+                                f"changed case to the OG baseline with: {command('connect')} --help"))
     elif s.policy_run and (problem := linked.misfit(case_dir, out.record, s.policy_run)):
         out.problems.append(problem)
     clews_parts.look(c).require()
@@ -336,6 +338,8 @@ def _policy_in_words(found, change, dirs) -> list:
     says = [f"The policy is the scenario {' + '.join(names.get(x, x) for x in order if x not in shared)}. It changes {size:,} values: {_some(sorted(found.policy))}."]
     years = [y for y in change.total.index if y > start and y % 10 == 0] or [int(change.total.index.max())]
     says.append("Before the economy answers, it costs a year: " + ", ".join(f"{_money(change.total[y])} in {y}" for y in years) + ".")
+    if mix := results.mix_in_words(*dirs, found.country, start, int(change.total.index.max())):
+        says.append(f"What electricity is made from, without the policy -> with it: {mix}.")
     a, b = (loop.demand_in(d) for d in dirs)
     demand = sorted({k[0] for k in {*a, *b} if abs(a.get(k, 0.0) - b.get(k, 0.0)) > 1e-6 * max(a.get(k, 0.0), b.get(k, 0.0))})
     a, b = (clews_case.read_rates(case_dir, run) for run in (base, s.policy_run))
@@ -377,6 +381,20 @@ def _economy_in_words(s, reform="") -> list:
 
 # --- the run --------------------------------------------------------------------------------------------------
 
+def _how_long(out) -> str:
+    """What the last scenario took on this computer: a computer and a country have times of their own."""
+    known = []
+    for path in Path(out).glob(f"*/{FILE}"):            # not the cards in the cases: those can come from another computer
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            d = clews_case.read_json(path)
+            known.append((d["made"], d["took"]))
+    if not known:
+        return "each round solves both models once, and most scenarios need two to four. The first one here shows how long that takes."
+    t = max(known, key=lambda x: x[0])[1]
+    return (f"the last one here took {t['minutes']} minute{'s' * (t['minutes'] > 1)}, for {t['rounds']} round{'s' * (t['rounds'] > 1)}"
+            + (" and what each connection adds" if t["each_channel"] else "") + ". Most need two to four rounds.")
+
+
 def _put_back(found, args, out) -> dict:
     """The parts of a scenario that the solves read from files of their own."""
     from .country import as_entry
@@ -408,6 +426,7 @@ def simulate(args, *, solve_reform=None):
     tell(found)
     if found.problems:
         raise SystemExit("The scenario was not run.")
+    print(f"\nHow long: {_how_long(args.out)}")
     if args.dry_run:
         return found
     out = Path(args.out).resolve() / s.slug
@@ -421,6 +440,7 @@ def simulate(args, *, solve_reform=None):
     if not is_running(args.muiogo_url):
         raise ValueError(fix(f"MUIOGO does not answer at {args.muiogo_url}, and it solves CLEWS", "start MUIOGO, or give its address with --muiogo-url"))
     out.mkdir(parents=True, exist_ok=True)
+    began = time.monotonic()
     args = argparse.Namespace(**{**vars(args), "og_baseline": _baseline(found, args), "og_reform": s.og_reform, "country": found.record["country"],
                                  **_put_back(found, args, out)})
     # the user's reform is read first: a wrong folder stops here, before anything is solved
@@ -428,7 +448,7 @@ def simulate(args, *, solve_reform=None):
     record = _record(found, args, baseline_dir)
     if not linked.same_economy(record["started_from"]["og_baseline"], found.record["og_baseline_mark"]):
         raise ValueError(fix(f"{args.og_baseline} is not the OG baseline that {s.case} was connected to",
-                             "give that one with --og-baseline, or connect the case to this one with: python -m oglink connect --help"))
+                             f"give that one with --og-baseline, or connect the case to this one with: {command('connect')} --help"))
     if s.before:
         print("\nAgainst the file\n" + "\n".join(f"  - {x}" for x in differences(s.before, record) or ["Everything is as it was when the file was made."]))
     _write(kept, record)
@@ -438,18 +458,19 @@ def simulate(args, *, solve_reform=None):
         "replace_copy": True, "start_plan": None, "out": str(out), "choices": s.choices, "demand": "scale" if found.scaled else None}), solve_reform=solve_reform)
     record["answer"] = {row: {str(y): v for y, v in path} for row, path in end["answer"].items()}
     record["agreed"] = {k: end["use_these"][k] for k in ("round", "gap_pct", "interest_rates_points")}
+    record["took"] = {"minutes": max(1, round((time.monotonic() - began) / 60)), "rounds": end["use_these"]["round"], "each_channel": bool(args.each_channel)}
     _write(kept, record)
     try:
         record["figures"] = results.write(out)["compare"]
         _write(kept, record)
         print(f"  the results:  {(out / 'results.html').as_uri()}")
     except Exception as exc:  # noqa: BLE001 -- the scenario is solved and kept; its page can be made again
-        print(f"  The page with the results was not made ({type(exc).__name__}: {exc}). To try again: python -m oglink results {out}")
+        print(f"  The page with the results was not made ({type(exc).__name__}: {exc}). To try again: {command('results')} {out}")
     record["clews"]["final_plan"] = _keep_plan(s, args, found, end)
     _write(kept, record)
     scenarios.keep_card(found.case_dir, record, out)
     _make_smaller(out, last=end["use_these"]["round"])
-    print(f"  the scenario: {kept}\n  to repeat it: python -m oglink simulate --from {kept}\n  all of them:  python -m oglink scenarios")
+    print(f"  the scenario: {kept}\n  to repeat it: {command('simulate')} --from {kept}\n  all of them:  {command('scenarios')}")
     if s.before and s.before.get("answer"):
         print(compare(s.before["answer"], record["answer"], s.before.get("name") if s.changed else None))
     return record
@@ -493,7 +514,7 @@ def _solve_if_new(s, args, case_dir) -> None:
 def add_command(sub):
     p = sub.add_parser("simulate", help="one scenario in both models: a CLEWS policy, a reform of the OG model, or both",
                        formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
-    p.add_argument("--case", default=None, help="the linked case (see: python -m oglink connect --help)")
+    p.add_argument("--case", default=None, help=f"the linked case (see: {command('connect')} --help)")
     p.add_argument("--clews", default=None, metavar="POLICY", help="the policy in CLEWS: a run of the case, or the name of its scenario")
     p.add_argument("--og", default=None, metavar="FOLDER", help="a reform you made and solved in the OG model (its OUTPUT_REFORM folder)")
     p.add_argument("--budget-pays", nargs="+", default=None, metavar="USE=PERCENT",

@@ -178,15 +178,18 @@ def _plants(ctx, r, b, start, T):
 
 def _size(ctx, money, r, b, start, T):
     """The effect on GDP beside the cost CLEWS sent. They need not be equal, but they should be of one size."""
+    from . import connections, measures
     marks = _marks(ctx, start, T)
     sent = 100 * money["extra_by_industry"].sum(axis=1) / money["gdp"]
-    gdp = 100 * (_flat(r["Y"], T) / _flat(b["Y"], T) - 1.0)
+    tax, adults = connections._before(ctx).tau_c, connections.adults_ratio(ctx)[:T]
+    change = lambda x: 100 * (measures.gdp(x, b, tax, T) / measures.gdp(b, b, tax, T) - 1.0)
+    gdp = 100 * ((1 + change(r) / 100) * adults - 1)
     pick = lambda x: {y: round(float(x[y - start]), 3) for y in marks}
     print("  " + f"{'cost CLEWS sent, % of GDP':46}" + "".join(f"{v:9.3f}" for v in pick(sent).values()))
-    print("  " + f"{'change in GDP, %':46}" + "".join(f"{v:9.3f}" for v in pick(gdp).values()))
+    print("  " + f"{'change in GDP at constant prices, %':46}" + "".join(f"{v:9.3f}" for v in pick(gdp).values()))
     out = {"cost_sent_pct_gdp": pick(sent), "gdp_change_pct": pick(gdp)}
     if ctx.start_tpi is not None:                       # the user's own reform of the OG model, solved without the link
-        alone = pick(100 * (_flat(ctx.start_tpi["Y"], T) / _flat(b["Y"], T) - 1.0))
+        alone = pick(change(ctx.start_tpi))
         print("  " + f"{'  the OG reform alone, without CLEWS':46}" + "".join(f"{v:9.3f}" for v in alone.values()))
         out["og_reform_alone_gdp_change_pct"] = alone
     return out

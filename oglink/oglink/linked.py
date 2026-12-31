@@ -34,7 +34,7 @@ from . import (
     registry,
     runtime,
 )
-from .fixes import fix, noted
+from .fixes import command, fix, noted
 from .muiogo_client import apply_via_muiogo, delete_run, is_running
 
 FILE = "linked.json"
@@ -49,7 +49,7 @@ def read(case_dir) -> dict:
     path = Path(case_dir) / "oglink" / FILE
     d = clews_case.read_json(path) if path.is_file() else {}
     if d.get("case") != Path(case_dir).name:            # a copy of a linked case has the record of the case it came from
-        raise ValueError(fix(f"{Path(case_dir).name} is not a linked baseline", "make one with: python -m oglink connect --help"))
+        raise ValueError(fix(f"{Path(case_dir).name} is not a linked baseline", f"make one with: {command('connect')} --help"))
     return d
 
 
@@ -297,7 +297,7 @@ def connect(args):
         marker.unlink()
     print(f"\n{name} is ready in MUIOGO. It has {', '.join(r + ENDING for r in made)}"
           + (f"; {len(old)} older runs were left out of it" if old else "") + ".\nMake policies there, and simulate them with\n"
-          f"  python -m oglink simulate --case {name} --clews <run or scenario> --og <solved OG reform>")
+          f"  {command('simulate')} --case {name} --clews <run or scenario> --og <solved OG reform>")
     return record
 
 

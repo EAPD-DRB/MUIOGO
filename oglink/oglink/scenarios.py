@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import clews_case, linked
-from .fixes import fix, nearest
+from .fixes import command, fix, nearest
 
 FILE = "scenario.json"
 TEMPLATE = Path(__file__).with_name("data") / "scenarios_page.html"
@@ -88,7 +88,7 @@ def named(name, datastorage=None, out=None) -> str:
     names = [d["name"] for d in known if d.get("name")]
     close = nearest(name, names)
     raise ValueError(fix(f"there is no scenario {name!r}, and no file with that name", (f"did you mean {close}? " if close else "")
-                         + "See them all with: python -m oglink scenarios"))
+                         + f"See them all with: {command('scenarios')}"))
 
 
 # --- in words and numbers ---------------------------------------------------------------------------------------
@@ -135,12 +135,21 @@ def _value(d, title, year) -> str:
     return "" if v is None else number(v, f["digits"], f["suffix"])
 
 
+def _linked_to(file, home) -> str:
+    """What the case was linked to. Its folder is known from the scenario's card in it."""
+    try:
+        record = linked.read(Path(file).parents[2])
+    except (ValueError, OSError, IndexError):
+        return ""
+    return f" (made from {record['copied_from']['case']}, for the economy in {record['og_baseline']})"
+
+
 def _tell(known) -> None:
     year, home = _late(known), None
     for d in sorted(known, key=lambda d: d["clews"]["case"]):
         if d["clews"]["case"] != home:
             home = d["clews"]["case"]
-            print(f"\n{home}")
+            print(f"\n{home}" + _linked_to(d["file"], home))
         says = [f"{title} {v}" for title in SHOWN if (v := _value(d, title, year))]
         print(f"  {d['name']}  ({_when(d)})")
         for x in [*about(d), *([f"In {year}: " + ", ".join(says) + "."] if says else []), *([] if d.get("answer") else [state(d)]),
@@ -171,9 +180,9 @@ def _page(known, out) -> str:
              "figures": figures(d), "values": [_value(d, t, year) for t in SHOWN], "results": d["results"],
              "pages": {n: _link(Path(d["results"], f), out) for n, f in (("Results", "results.html"), ("How the two models came to agree", "loop.html"))
                        if d["results"] and Path(d["results"], f).is_file()},
-             "again": f'python -m oglink simulate --from "{d["name"]}" --name "{d["name"]}, again"',
+             "again": f'{command("simulate")} --from "{d["name"]}" --name "{d["name"]}, again"',
              "versions": (d.get("started_from") or {}).get("versions") or {}} for d in known]
-    data = json.dumps({"year": year, "scenarios": keep, "written": f"{datetime.datetime.now():%d %b %Y, %H:%M}"}, allow_nan=False)
+    data = json.dumps({"year": year, "scenarios": keep, "update": command("scenarios"), "written": f"{datetime.datetime.now().astimezone():%d %b %Y, %H:%M}"}, allow_nan=False)
     text = TEMPLATE.read_text(encoding="utf-8")
     assert text.count(HOLD) == 1
     return text.replace(HOLD, data.replace("<", "\\u003c"))
@@ -183,7 +192,7 @@ def show(args) -> list:
     """``oglink scenarios``."""
     known = gather(args.datastorage, args.out, args.case)
     if not known:
-        print("No scenario was run yet. Run one with: python -m oglink simulate --help")
+        print(f"No scenario was run yet. Run one with: {command('simulate')} --help")
         return known
     _tell(known)
     out = Path(args.out).resolve()

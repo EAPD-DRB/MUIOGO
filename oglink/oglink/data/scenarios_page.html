@@ -104,7 +104,7 @@ function draw() {
     top.append(label, make("span", s.values[0], "num"), make("span", s.values[1], "num"), more); one.append(top); if (open.has(i)) one.append(details(s)); list.append(one);
   });
 }
-$("foot").textContent = `Written ${D.written}. The numbers are in scenarios.csv beside this page. To bring it up to date: python -m oglink scenarios`;
+$("foot").textContent = `Written ${D.written}. The numbers are in scenarios.csv beside this page. To bring it up to date: ${D.update}`;
 draw();
 </script>
 </body>

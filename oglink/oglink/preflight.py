@@ -31,7 +31,7 @@ from . import (
     registry,
     runtime,
 )
-from .fixes import SETTINGS_FILE, fix, noted, setting, split
+from .fixes import SETTINGS_FILE, command, fix, noted, setting, split
 from .loop_page import HOLD, _plain
 
 WORKS, PARTLY, OUT, UNUSED, UNKNOWN = "works", "in part", "left out", "not used", "not checked"
@@ -358,12 +358,12 @@ def _steps(r) -> list:
     add("connect", "Connect", r.linked == "yes", "Connect the two models",
         ("This case was connected to another baseline. " if r.linked else "Equipment has another price in CLEWS than in this economy. " if r.prices_differ else "")
         + "This makes a copy of the case in which both models use one price of equipment and one past. Your case does not change.",
-        command=None if case is None or not baseline or r.stops else f"python -m oglink connect --country {c.og_repo} --case '{case.name}' --base '{base}'"
+        command=None if case is None or not baseline or r.stops else f"{command('connect')} --country {c.og_repo} --case '{case.name}' --base '{base}'"
         + (f" --policies '{policy}'" if has_policy else "") + f" --og-baseline '{baseline}'")
     ready = r.linked == "yes"
     name, then = case and case.name + ("" if ready else "_linked"), policy + ("" if ready else linked.ENDING) if has_policy else "<policy run>"
     add("run", "Run", False, "Run", "" if ready or not case else "In the connected case, once it is there.", command=None if not baseline or r.stops else (
-        f"python -m oglink simulate --case '{name}' --clews '{then}'" if case else
+        f"{command('simulate')} --case '{name}' --clews '{then}'" if case else
         f"python -m oglink run coupled --country {c.og_repo} --clews-base '{c.scenario.base_dir}' --clews-reform "
         + (f"'{c.scenario.reform_dir}'" if has_policy else "<csv folder of a policy run>") + f" --og-baseline '{baseline}'"))
     if items:
@@ -409,6 +409,7 @@ def tell(d) -> None:
     print("\nWhat to do")
     for i, s in enumerate(d["steps"], 1):
         if s["state"] == DONE:
+            print(f"  {i}. {s['name']} (done)")
             continue
         print(f"  {i}. {s['do']} ({s['state']})" + (f". {s['why']}" if s["why"] and s["state"] != WAITS else ""))
         for x in s["items"]:
@@ -444,7 +445,11 @@ def preflight(args):
         raise ValueError(fix(f"no results in {', '.join(gone)}", "solve the run in MUIOGO first"))
     c = clews_parts.with_its_grid(replace(c, scenario=replace(c.scenario, base_dir=base, reform_dir=policy or base)), base)
     out = Path(args.out).resolve() / c.og_repo
-    d = result(look(c, og_baseline=args.og_baseline, out=str(out)))
+    baseline = args.og_baseline
+    if baseline is None:
+        with contextlib.suppress(ValueError, OSError):                  # the economy that a linked case was linked to
+            baseline = next((d for d in [linked.read(Path(base).resolve().parents[2])["og_baseline"]] if os.path.isdir(d)), None)
+    d = result(look(c, og_baseline=baseline, out=str(out)))
     tell(d)
     print(f"\nThe same as a page: {save(d, out)}")
     if d["verdict"] != "ready":

@@ -449,3 +449,19 @@ def test_the_same_economy_solved_again_is_known_and_another_one_is_not(tmp_path)
     np.savez(later, **dict(np.load(later)), tG1=np.array(3.0), budget_balance=np.array(0.0))
     assert linked.mark_of_baseline(tmp_path / "first")["exact"] == first["exact"]
     assert linked.same_economy(first["exact"], first) and not linked.same_economy("0" * 16, first) and not linked.same_economy(None, first)
+
+
+def test_a_scenario_says_how_long_the_last_one_took_here(tmp_path):
+    assert "most scenarios need two to four" in simulate._how_long(tmp_path)
+    for name, made, minutes in (("old", "2026-12-30T10:00-05:00", 40), ("new", "2026-12-30T20:00-05:00", 7)):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "scenario.json").write_text(json.dumps({"made": made, "took": {"minutes": minutes, "rounds": 2, "each_channel": False}}))
+    assert simulate._how_long(tmp_path).startswith("the last one here took 7 minutes, for 2 rounds.")
+
+
+def test_a_program_that_starts_the_link_names_its_own_command(monkeypatch):
+    from oglink.fixes import command
+    assert command("simulate") == "python -m oglink simulate"
+    monkeypatch.setenv("OGLINK_COMMAND", "muiogo-ai link")
+    assert command("simulate") == "muiogo-ai link simulate"
+    assert command("match") == "python -m oglink match"         # not one that such a program offers
