@@ -67,6 +67,15 @@ def test_a_solver_that_is_not_right_is_not_used(computer, tmp_path, capsys, what
     assert says in said and "CBC not installed" in said and not (tmp_path / ".env").exists()
 
 
+def test_a_damaged_solver_is_replaced(computer, tmp_path, capsys):
+    setup_dev.install_solvers()
+    program = tmp_path / "opt/cbc/bin/cbc"
+    good = program.read_bytes()
+    program.write_bytes(b"half a program")
+    setup_dev.install_solvers()
+    assert "CBC available" in capsys.readouterr().out and program.read_bytes() == good
+
+
 def test_the_glpk_program_finds_its_library_beside_it():
     program = b"x\0/tmp/maker/whl/cmeel.prefix/lib\0y\0/tmp/maker/cmeel.prefix/lib/libglpk.40.dylib\0z"
     for system, first, second in (("Linux", b"$ORIGIN/../lib", b"$ORIGIN/../lib/libglpk.40.dylib"),

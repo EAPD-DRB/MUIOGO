@@ -926,15 +926,19 @@ def _get_glpk(tmp: Path) -> Path:
     return folder
 
 
-def _use_ready_made(name: str, env_var: str) -> bool:
-    """Start the solver in SOLVERS_DIR once; when it answers, MUIOGO uses it from now on."""
-    bin_dir = SOLVERS_DIR / ("glpk" if name == "glpsol" else name) / "bin"
+def _starts(program: Path) -> bool:
     try:
-        answer = subprocess.run([str(bin_dir / name), "--version" if name == "glpsol" else "-stop"],
+        answer = subprocess.run([str(program), "--version" if program.name == "glpsol" else "-stop"],
                                 capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return False
-    if answer.returncode != 0:
+    return answer.returncode == 0
+
+
+def _use_ready_made(name: str, env_var: str) -> bool:
+    """Start the solver in SOLVERS_DIR once; when it answers, MUIOGO uses it from now on."""
+    bin_dir = SOLVERS_DIR / ("glpk" if name == "glpsol" else name) / "bin"
+    if not _starts(bin_dir / name):
         return False
     _persist_solver_env_path(env_var, bin_dir)
     return True
@@ -966,6 +970,10 @@ def install_solvers() -> bool:
 
     glpk_ok = _resolve_solver_binary("glpsol", "SOLVER_GLPK_PATH") is not None
     cbc_ok = _resolve_solver_binary("cbc", "SOLVER_CBC_PATH") is not None
+
+    if SYSTEM != "Windows":     # a damaged solver counts as missing, so running the setup again replaces it
+        glpk_ok = glpk_ok and _starts(_resolve_solver_binary("glpsol", "SOLVER_GLPK_PATH"))
+        cbc_ok = cbc_ok and _starts(_resolve_solver_binary("cbc", "SOLVER_CBC_PATH"))
 
     if glpk_ok and cbc_ok:
         _print_pass("  Both solvers are already available — skipping.")
