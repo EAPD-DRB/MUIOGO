@@ -35,7 +35,7 @@ skip path; this is not a validated estimate of zero health effects.
 
 Indonesia, South Africa and Ethiopia were recovered from the original linker's multi-country export:
 
-- Repository: `marcelolafleur/ogclews-link`, where the linker is developed (private; ask its owner for the file)
+- Repository: `marcelolafleur/ogclews-link` (private; ask its owner for the file)
 - Revision: `4134763e00234cd499cd744b36e400888f228278`
 - File: `IHME-GBD_2023_DATA/IHME-GBD_2023_DATA-a20a92ea-1.csv`
 - Source SHA-256: `81ce2033f8fa3f5479354d12d882651754d562f5f7c8294dff76eee113da7ab1`

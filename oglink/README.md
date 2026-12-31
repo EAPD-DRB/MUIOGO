@@ -106,7 +106,5 @@ check runs `glpsol --check` only and skips when GLPK is unavailable.
 
 ## Changing the linker
 
-Open a pull request in MUIOGO, as for any other file. The maintainer of the linker (`marcelolafleur`) brings
-your change into the repository where it is developed (`ogclews-link`, private), so the next release keeps
-it. Each release is a copy of one commit of that repository, and `SYNCED_FROM` names it. Nobody else needs
-access to it: everything that runs and everything that tests it is in this folder.
+The linker is part of MUIOGO. Change it here, with a pull request, as any other file. Until December 2026 it was
+developed in a repository of its own (`ogclews-link`, private); commit `a3ba6047` there was the last one copied here.

@@ -25,7 +25,7 @@ jobs:
         run: pip install ruff
 
       - name: Run ruff
-        run: ruff check API/ tests/
+        run: ruff check API/ tests/ oglink/
 
   test:
     name: Test (pytest)
