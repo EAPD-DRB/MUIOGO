@@ -31,9 +31,13 @@ python -m oglink preflight --country phl --case "<case>" --base "<base run>" --p
 python -m oglink connect --country phl --case "<case>" --base "<base run>" --policies "<policy run>" --og-baseline <OUTPUT_BASELINE folder>
 # 3. Every scenario: a CLEWS policy, a reform of the OG model, or both.
 python -m oglink simulate --case "<case>_linked" --clews "<policy>"
+# 4. All of them side by side, and the figures and tables of one.
+python -m oglink scenarios
+python -m oglink results "<scenario>"
 ```
 
-Guides: [docs/preflight.md](docs/preflight.md) and [docs/linked-baseline.md](docs/linked-baseline.md).
+MUIOGO's *Linked* page runs the same commands. Guides: [docs/preflight.md](docs/preflight.md),
+[docs/linked-baseline.md](docs/linked-baseline.md) and [docs/scenarios.md](docs/scenarios.md).
 The app is expected at `http://127.0.0.1:5000`; use `--muiogo-url` for another address.
 
 One pass, without going back to CLEWS:

@@ -31,13 +31,13 @@ def folder(tmp_path, monkeypatch):
                                      "use_map": {"HOMES": "electricity in homes", "WORKS": "Factories", "TRIPS": ["Farms", "Factories"], "FLY": connections.NOT_MOVED}})
     rows = lambda *x: np.tile(np.array(x, dtype=float), (n + 3, 1))
     base = {"Y": np.full(n + 3, 10.0), "C": np.full(n + 3, 7.0), "C_i": rows(5, 1), "p_i": rows(1, 1), "p_m": rows(1, 1, 1), "Y_m": rows(4, 2, 4),
-            "K_m": rows(1, 1, 1), "L_m": rows(1, 1, 1), "r_p": np.full(n + 3, 0.06), "cons_tax_revenue": np.full(n + 3, 1.0)}
+            "K_m": rows(1, 1, 1), "L_m": rows(1, 1, 1), "r_p": np.full(n + 3, 0.06), "cons_tax_revenue": np.full(n + 3, 1.0), "debt_rule": np.r_[0, 0, 0, np.full(n, -0.01)]}
     more = {**base, "Y": base["Y"] * 0.989, "C_i": rows(5, 0.92), "p_i": rows(1, 1.1), "Y_m": rows(4.04, 2, 3.8), "r_p": np.full(n + 3, 0.061),
-            "g_n": np.r_[np.zeros(n - 2), 0.02, np.zeros(4)]}
+            "g_n": np.r_[np.zeros(n - 2), 0.02, np.zeros(4)], "debt_rule": np.r_[0, 0, 0, np.full(n, -0.0135)]}
     cache = d / "_og_baseline_cache/x"
     cache.mkdir(parents=True)
     np.savez(cache / "baseline_solution.npz", **base)
-    np.savez(cache / "baseline_params.npz", g_n=np.zeros(n + 3))
+    np.savez(cache / "baseline_params.npz", g_n=np.zeros(n + 3), tG1=np.array(3.0), budget_balance=np.array(0.0))
     (cache / "baseline_meta.json").write_text(json.dumps({"industry_names": INDUSTRIES}))
     (d / "round2/coupled/reform").mkdir()
     np.savez(d / "round2/coupled/reform/reform_solution.npz", **more)
@@ -94,6 +94,22 @@ def test_the_files_beside_the_page(folder):
     rows = list(csv.DictReader(open(folder / "results.csv")))
     gdp = next(r for r in rows if r["Figure"] == "GDP")
     assert (gdp["Part"], gdp["Unit"], gdp["2030"]) == ("Main results", "% change from no policy", "-1.0")
+
+
+def test_the_years_of_the_debt_rule_are_marked(folder):
+    d = results.collect(folder)
+    main, nine = {f["title"]: f for f in d["main"]}, {c["name"]: c for c in d["nine"]}
+    assert main["GDP"]["since"] == 2028 and "since" not in main["Greenhouse gas emissions"] and "since" not in nine["Cost of supply"]["figures"][0]
+    assert d["debt_rule"].startswith("From 2028 (shaded)") and d["debt_rule"].endswith("In 2030 the scenario adds a cut of 0.35% of GDP to that.")
+    results.write(folder)
+    drawn = (folder / "figures/main-gdp.svg").read_text()
+    assert "debt rule from 2028" in drawn and "2027: \u22121.00%" in drawn and "a cut of 0.35% of GDP" in (folder / "results.html").read_text()
+
+
+def test_an_economy_without_a_debt_rule_marks_nothing(folder):
+    np.savez(next(folder.glob("_og_baseline_cache/*/baseline_params.npz")), g_n=np.zeros(9), tG1=np.array(3.0), budget_balance=np.array(1.0))
+    d = results.collect(folder)
+    assert d["debt_rule"] == "" and not any("since" in f for f in d["main"])
 
 
 def test_electricity_is_told_by_its_source(folder):

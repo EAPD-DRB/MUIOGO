@@ -46,6 +46,7 @@ class Scenario:
     og_changes: dict                # or its settings, from a file
     choices: dict                   # who pays, as contract.ScenarioPair holds it
     before: dict | None = None      # the scenario file this one repeats
+    changed: bool = False           # a part of it was changed on purpose
 
     @property
     def slug(self) -> str:
@@ -79,6 +80,7 @@ def asked(args) -> Scenario:
         return was if v in (None, []) else None if v in (NONE, [NONE]) else v
     s = Scenario(name=args.name or old.get("name"), case=given("case", old["clews"].get("case")), policy_run=given("clews", old["clews"].get("policy_run")),
                  og_reform=given("og"), og_changes={} if args.og else old["og"].get("changes", {}), before=before,
+                 changed=any(getattr(args, k) not in (None, []) for k in ("clews", "og", *MONEY)),
                  choices={k: v for k in MONEY if (v := _choice(k, given(k, old["who_pays"].get(k))))})
     if not s.case:
         raise ValueError(fix("the scenario needs a linked case", "name it with --case; make one with: python -m oglink connect --help"))
@@ -227,13 +229,15 @@ def differences(old: dict, new: dict) -> list:
     return out + (["Who pays is not as in the file."] if x["who_pays"] != y["who_pays"] else [])
 
 
-def compare(old: dict, new: dict) -> str:
-    """Is this the answer in the file? Both are {row: {year: value}}."""
+def compare(old: dict, new: dict, other=None) -> str:
+    """Is this the answer in the file? Both are {row: {year: value}}. ``other``: the file's scenario, when a part of it was changed on purpose."""
     far = {(row, y): abs(new[row][y] - v) for row, years in old.items() for y, v in years.items() if y in new.get(row, {})}
     if not far:
         return "The file holds no answer to compare with."
     row, year = max(far, key=far.get)
     size, name = far[row, year], next((r[2] for r in loop.ROWS if r[1] == row), row)
+    if other:
+        return f"The change from {other!r}: at most {size:.2f} points, in {name}, {year}. To see both: python -m oglink scenarios"
     return (f"The answer is the one in the file (largest difference {size:.4f} points)." if size <= SAME_ANSWER else
             f"The answer is NOT the one in the file. Largest difference: {name}, {size:.2f} points in {year}.")
 
@@ -438,7 +442,7 @@ def simulate(args, *, solve_reform=None):
     _make_smaller(out, last=end["use_these"]["round"])
     print(f"  the scenario: {kept}\n  to repeat it: python -m oglink simulate --from {kept}\n  all of them:  python -m oglink scenarios")
     if s.before and s.before.get("answer"):
-        print(compare(s.before["answer"], record["answer"]))
+        print(compare(s.before["answer"], record["answer"], s.before.get("name") if s.changed else None))
     return record
 
 

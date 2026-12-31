@@ -248,7 +248,8 @@ def test_a_file_repeats_the_scenario_without_the_reforms_script(land, capsys):
 def test_another_option_changes_that_one_part(land, capsys):
     file = first(land)
     go(land, "--from", file, "--name", "Early", "--clews", "SOONER")
-    assert "The policy in CLEWS is not as in the file." in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "The policy in CLEWS is not as in the file." in said and "The change from 'First': at most" in said and "NOT the one" not in said
     go(land, "--from", file, "--name", "Tax alone", "--clews", "none")
     go(land, "--from", file, "--name", "Plan alone", "--og", "none")
     _, early, tax, plan = land.loops

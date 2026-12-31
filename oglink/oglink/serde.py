@@ -32,7 +32,7 @@ BASELINE_ARRAY_KEYS = ("tau_c", "c_min", "alpha_T", "alpha_I", "alpha_bs_I", "ga
                        "epsilon", "e", "inv_tax_credit", "delta_tau", "tau_b", "Z", "io_matrix")
 # Exported when this ogcore has them (older versions lack trade by industry).
 BASELINE_OPTIONAL_KEYS = ("g_y", "g_n", "delta", "fixed_exports", "trade_by_industry", "import_shares_c", "alpha_G", "eta",
-                          "omega", "baseline_spending")
+                          "omega", "baseline_spending", "budget_balance", "tG1")
 
 # The params a channel may MUTATE (everything the link diffs back as overrides). Subset of the arrays
 # above; the read-only ones (epsilon) are shape/guard inputs, never written by a channel. gamma and gamma_g are
@@ -50,7 +50,8 @@ MUTABLE_PARAM_KEYS = ("tau_c", "c_min", "alpha_T", "alpha_I", "alpha_bs_I", "gam
 SOLUTION_KEYS = ("C_i", "c_i", "c", "p_i", "Y_m", "Y", "C", "K", "L", "r", "r_p", "r_gov", "w",
                  "cons_tax_revenue", "resource_constraint_error",
                  "n", "b_s", "factor", "p_m", "K_m", "L_m", "K_g", "X", "imports",
-                 "g_n")                  # growth of the adult population: a parameter, added by the runner
+                 "g_n",                  # growth of the adult population: a parameter, added by the runner
+                 "debt_rule")            # og_runner._with_debt_rule
 
 
 class OGParams(types.SimpleNamespace):

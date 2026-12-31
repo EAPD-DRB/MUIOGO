@@ -25,10 +25,14 @@ Start each command with `muiogo-ai link` (it fills in the folders) or with `pyth
 4. **What each connection adds**, when the scenario was run with `--each-channel`. Each is measured on top of the ones above
    it, so together they are the whole.
 
-Two questions to ask of any result:
+Three questions to ask of any result:
 
 - *Is it the plan, or a gap between the two models?* See [which gaps matter](linked-baseline.md#which-gaps-matter-for-which-plan).
 - *Who pays?* Customers do, in prices, unless the scenario says that the public budget pays a part.
+- *Is it a year of the debt rule?* From a set year on (2036 for the Philippines, shaded in the figures) the economy model changes public services every
+  year to bring public debt back to its target. It does so with the scenario and without it, so a figure shows only the extra change. The
+  page says how big that is. When it is small, the later years stand. When it is large, they mostly show how the debt gets paid: use the
+  last year before the rule, which the figures also give.
 
 The final plan is also a run of the linked case in MUIOGO, under the scenario's name, so all of MUIOGO's own tables and figures work on it.
 

@@ -111,6 +111,17 @@ def _read_solution(output_base, ss):
     return safe_read_pickle(os.path.join(output_base, *sub))
 
 
+def _with_debt_rule(sol, p):
+    """Adds ``debt_rule``: what the rule that brings public debt back to its target adds to public services
+    (or cuts, if negative), as a share of GDP. OG-Core sets services to ``alpha_G`` of GDP until year ``tG1``
+    and moves them each year after it. A model that holds spending or the budget fixed has no such number."""
+    y = np.ravel(np.asarray(sol.get("Y", ()), dtype=float))
+    if y.size < 2 or "G" not in sol or getattr(p, "budget_balance", False) or getattr(p, "baseline_spending", False):
+        return sol
+    value = np.ravel(np.asarray(sol["G"], dtype=float))[:y.size] * np.broadcast_to(np.ravel(np.asarray(sol.get("p_g", 1.0), dtype=float))[:y.size], y.shape)
+    return dict(sol, debt_rule=value / y - np.broadcast_to(np.ravel(np.asarray(p.alpha_G, dtype=float))[:y.size], y.shape))
+
+
 def _package_un_code(og_package):
     """The country package's own UN code (``<pkg>.UN_COUNTRY_CODE``)."""
     pkg = importlib.import_module(og_package)
@@ -592,7 +603,7 @@ def export_baseline(a):
     p, sol = _solve_baseline(a.og_package, a.params_resource, a.og_start_year,
                              a.num_workers, a.out_dir, a.calibration, a.ss, not a.no_progress)
     serde.save_params_npz(os.path.join(a.out_dir, "baseline_params.npz"), p)
-    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), sol)
+    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), _with_debt_rule(sol, p))
     if not a.ss:   # a TPI solve also wrote SS_vars; export the SS slice so SS-mode reforms compare SS->SS
         with contextlib.suppress(Exception):
             serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution_ss.npz"),
@@ -678,8 +689,8 @@ def _own_reform(a, p, run):
         if not changes:
             raise ValueError(f"the reform {folder} changes nothing in the model")
         if not a.ss and os.path.exists(os.path.join(folder, "TPI", "TPI_vars.pkl")):
-            serde.save_solution_npz(to["start_solution.npz"], dict(_read_solution(folder, ss=False),
-                                                                   g_n=np.asarray(r.g_n, dtype=float)))
+            serde.save_solution_npz(to["start_solution.npz"], _with_debt_rule(dict(_read_solution(folder, ss=False),
+                                                                                   g_n=np.asarray(r.g_n, dtype=float)), r))
     elif getattr(a, "og_changes", None):
         changes = serde.read_overrides_text(a.og_changes)
     else:
@@ -715,7 +726,7 @@ def load_baseline(a):
     print(f"[og_runner] {a.og_package}: using the solved baseline run {run} (M={p.M}, I={p.I}, start "
           f"{p.start_year}); nothing is rebuilt or re-solved", file=sys.stderr)
     serde.save_params_npz(os.path.join(a.out_dir, "baseline_params.npz"), p)
-    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), _read_solution(run, ss=a.ss))
+    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), _with_debt_rule(_read_solution(run, ss=a.ss), p))
     if not a.ss:
         with contextlib.suppress(Exception):
             serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution_ss.npz"),
@@ -800,7 +811,7 @@ def solve_reform(a):
     else:
         sol = _solve(r, a.num_workers, a.ss, not a.no_progress, "reform")
     if not a.ss:                                 # OG's amounts are per adult; totals need the adults too
-        sol = dict(sol, g_n=np.asarray(r.g_n, dtype=float))
+        sol = _with_debt_rule(dict(sol, g_n=np.asarray(r.g_n, dtype=float)), r)
     serde.save_solution_npz(os.path.join(a.reform_dir, "reform_solution.npz"), sol)
     print(f"[og_runner] solved reform -> {a.reform_dir}", file=sys.stderr)
 

@@ -16,9 +16,9 @@ p{margin:0}.soft{color:var(--soft)}
 .chart{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:11px 12px 9px;min-width:0}
 .chart>b{display:block;font-weight:600;font-size:14px}.chart>span{color:var(--soft);font-size:12px}
 .chart svg{display:block;width:100%;height:auto;margin-top:8px;touch-action:none}
-svg text{fill:var(--soft);font-size:11px;font-variant-numeric:tabular-nums}
-.read{margin-top:6px;font-size:12.5px;font-variant-numeric:tabular-nums}.read p{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:6px;align-items:center}
-.read i{width:10px;height:3px;border-radius:2px}.read span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.read .soft{display:block;font-size:11.5px}
+svg text{fill:var(--soft);font-size:11px;font-variant-numeric:tabular-nums}svg .n{font-size:9px}
+.read{margin-top:6px;font-size:12.5px;font-variant-numeric:tabular-nums}.read p{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.read i{width:10px;height:3px;border-radius:2px}.read span{overflow-wrap:anywhere;line-height:1.25}.read p+p{margin-top:2px}.read .soft{font-size:11.5px}.read b{min-width:50px;text-align:right}.read .early{font-weight:400;color:var(--soft)}
 .one{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-top:6px}
 .one>div:first-child{display:grid;grid-template-columns:26px minmax(0,1fr) 88px 128px 24px;gap:10px;align-items:center;padding:8px 11px}
 .one label{display:contents;cursor:pointer}
@@ -56,21 +56,25 @@ const step = (lo, hi) => { const raw = (hi - lo) / 3 || 1, p = 10 ** Math.floor(
 
 function chart(title, chosen) {
   const lines = chosen.map(i => ({i, f: all[i].figures.find(f => f.title === title)})).filter(l => l.f).map(l => ({...l, path: l.f.series[0][1]}));
-  const {unit, digits, suffix} = lines[0].f, box = make("div", null, "chart"), read = make("div", null, "read"), W = 300, H = 140, R = 16, T = 8, B = 18;
+  const {unit, digits, suffix} = lines[0].f, box = make("div", null, "chart"), read = make("div", null, "read"), W = 300, H = 140, R = 16, T = 12, B = 18, since = Math.min(...lines.map(l => l.f.since || Infinity));
   box.append(make("b", title), make("span", unit));
   const v = [0, ...lines.flatMap(l => l.path.map(p => p[1]))], s = step(Math.min(...v), Math.max(...v)), lo = Math.floor(Math.min(...v) / s + 1e-9) * s, hi = Math.max(Math.ceil(Math.max(...v) / s - 1e-9) * s, lo + s);
   const few = Math.max(0, ...[...Array(5).keys()].filter(k => k && Math.abs(s * 10 ** (k - 1) % 1) > 1e-6 && Math.abs(s * 10 ** (k - 1) % 1 - 1) > 1e-6)), names = []; for (let t = lo; t <= hi + s / 1e6; t += s) names.push([t, say(t, few, suffix)]);
   const L = 10 + 6.7 * Math.max(...names.map(n => n[1].length)), years = [...new Set(lines.flatMap(l => l.path.map(p => p[0])))].sort((a, b) => a - b), last = years[years.length - 1], svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img"}, box);
   const x = y => L + (y - years[0]) / (last - years[0] || 1) * (W - L - R), at = n => T + (hi - n) / (hi - lo) * (H - T - B);
+  if (since > years[0] && since <= last) { const edge = x(since - .5); el("rect", {x: edge, y: T, width: W - R - edge, height: H - T - B, fill: "var(--ink)", "fill-opacity": .055}, svg); el("text", {x: edge + 3, y: T - 3, class: "n"}, svg, `debt rule from ${since}`); }
   for (const [t, name] of names) { const zero = Math.abs(t) < s / 1e6; el("line", {x1: L, x2: W - R, y1: at(t), y2: at(t), stroke: zero ? "var(--soft)" : "var(--line)"}, svg); el("text", {x: L - 5, y: at(t) + 4, "text-anchor": "end"}, svg, name); }
   for (const y of years.filter(y => y % 10 === 0)) el("text", {x: x(y), y: H - 3, "text-anchor": "middle"}, svg, y);
   for (const l of lines) el("path", {d: l.path.map(([y, n], k) => (k ? "L" : "M") + x(y).toFixed(1) + " " + at(n).toFixed(1)).join(""), fill: "none", stroke: `var(--c${color[l.i]})`, "stroke-width": 2, "stroke-linejoin": "round"}, svg);
   const mark = el("line", {y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden"}, svg), home = D.year ?? last;
-  const tell = year => read.replaceChildren(make("span", `In ${year}`, "soft"), ...lines.map(l => { const p = make("p"), sw = make("i"), n = l.path.find(q => q[0] === year); sw.style.background = `var(--c${color[l.i]})`; p.append(sw, make("span", all[l.i].name), make("b", n ? say(n[1], digits, suffix) : "")); return p; }));
+  const rest = since > years[0] && since <= home ? [since - 1, home] : [home];                          // the last year before the debt rule, and a late one
+  const row = (first, name, cells) => { const p = make("p"); p.append(first, name, ...(cells.length < 2 ? [make("b", "")] : []), ...cells); return p; };
+  const tell = at => read.replaceChildren(row(make("i"), make("span"), at.map(y => make("b", y, "early"))),
+    ...lines.map(l => { const sw = make("i"); sw.style.background = `var(--c${color[l.i]})`; return row(sw, make("span", all[l.i].name), at.map(y => { const n = l.path.find(q => q[0] === y); return make("b", n ? say(n[1], digits, suffix) : ""); })); }));
   svg.setAttribute("aria-label", `${title}, ${unit}, in ${home}: ` + lines.map(l => { const n = l.path.find(q => q[0] === home); return `${all[l.i].name} ${n ? say(n[1], digits, suffix) : "no value"}`; }).join("; "));
-  svg.onpointermove = e => { const r = svg.getBoundingClientRect(), m = (e.clientX - r.left) / r.width * W, y = years.reduce((a, b) => Math.abs(x(b) - m) < Math.abs(x(a) - m) ? b : a); mark.setAttribute("x1", x(y)); mark.setAttribute("x2", x(y)); mark.setAttribute("visibility", "visible"); tell(y); };
-  svg.onpointerleave = () => { mark.setAttribute("visibility", "hidden"); tell(home); };
-  tell(home); box.append(read); return box;
+  svg.onpointermove = e => { const r = svg.getBoundingClientRect(), m = (e.clientX - r.left) / r.width * W, y = years.reduce((a, b) => Math.abs(x(b) - m) < Math.abs(x(a) - m) ? b : a); mark.setAttribute("x1", x(y)); mark.setAttribute("x2", x(y)); mark.setAttribute("visibility", "visible"); tell([y]); };
+  svg.onpointerleave = () => { mark.setAttribute("visibility", "hidden"); tell(rest); };
+  tell(rest); box.append(read); return box;
 }
 
 function copy(text, label) { const b = make("button", label); b.onclick = async () => { try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { b.textContent = "Select the text above and copy it"; } setTimeout(() => b.textContent = label, 1800); }; return b; }

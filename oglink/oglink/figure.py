@@ -11,7 +11,7 @@ from itertools import pairwise
 
 COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600")
 STYLE = ("text{font-family:Helvetica,Arial,sans-serif;fill:#666;font-size:11px}.t{fill:#191919;font-size:13px;font-weight:600}.v{fill:#191919}"
-         ".g{stroke:#e7e7e7}.z{stroke:#8a8a8a}"
+         ".g{stroke:#e7e7e7}.z{stroke:#8a8a8a}.r{fill:#191919;fill-opacity:.05}.n{font-size:9.5px}"
          + "".join(f".l{i}{{fill:none;stroke:{c};stroke-width:2;stroke-linejoin:round}}.b{i}{{fill:{c}}}" for i, c in enumerate(COLORS)))
 PARTS = {"Coal": "#4a4a4a", "Oil": "#8c8c8c", "Gas": "#f47230", "Nuclear": "#ee7fac", "Hydro": "#257de0", "Geothermal": "#ec4647", "Biomass": "#008a17",
          "Solar": "#f2a600", "Wind": "#00b894", "Other": "#bdbdbd"}      # where electricity comes from: one colour each, everywhere
@@ -55,20 +55,23 @@ def _head(title, unit) -> list:
     return [f'<text class="t" x="0" y="12">{escape(title)}</text>', f'<text x="0" y="28">{escape(unit)}</text>']
 
 
-def lines(title, unit, series, *, digits=1, suffix="", sign=True) -> str:
-    """``series``: [(name, [[year, value], ..])]. ``suffix`` goes on the axis and on the last value ("%")."""
+def lines(title, unit, series, *, digits=1, suffix="", sign=True, since=None) -> str:
+    """``series``: [(name, [[year, value], ..])]. ``suffix`` goes on the axis and on the last value ("%"). The years from ``since`` on are shaded:
+    the economy's debt rule works in them. One line alone also says its value in the year before."""
     series = [(n, [(int(y), float(v)) for y, v in path]) for n, path in series if path]
     many = len(series) > 1
-    ends = [(f"{n} " if many else "") + number(p[-1][1], digits, suffix, sign) for n, p in series]
     values = [v for _, p in series for _, v in p] + ([0.0] if sign else [])
     ticks = _ticks(min(values), max(values))
     few = max(0, -math.floor(math.log10(ticks[1] - ticks[0]) + 1e-9)) if ticks[1] - ticks[0] < 1 else 0
     few += round((ticks[1] - ticks[0]) * 10 ** few, 9) % 1 > 0
+    digits = max(digits, few)                                           # small numbers are said as finely as the axis is
+    ends = [(f"{n} " if many else "") + number(p[-1][1], digits, suffix, sign) for n, p in series]
     names = [number(t, few, suffix, sign) for t in ticks]
     below = many and max(map(_wide, ends)) > 125                        # long names go under the figure, not beside it
     left, right = max(map(_wide, names)) + 10, W - (12 if below else max(map(_wide, ends)) + 8)
-    top, bottom, high = 42, H - 18, H + (15 * len(series) + 4 if below else 0)
     x0, x1 = min(y for _, p in series for y, _ in p), max(y for _, p in series for y, _ in p)
+    ruled = bool(since) and x0 < since <= x1
+    top, bottom, high = 48 if ruled else 42, H - 18, H + (15 * len(series) + 4 if below else 0)
 
     def x(year):
         return left + (year - x0) / ((x1 - x0) or 1) * (right - left)
@@ -76,6 +79,13 @@ def lines(title, unit, series, *, digits=1, suffix="", sign=True) -> str:
     def y(v):
         return bottom - (v - ticks[0]) / (ticks[-1] - ticks[0]) * (bottom - top)
     out = _head(title, unit)
+    if ruled:
+        edge = x(since - 0.5)
+        out.append(f'<rect class="r" x="{edge:.1f}" y="{top}" width="{right - edge:.1f}" height="{bottom - top}"/>'
+                   f'<text class="n" x="{edge + 3:.1f}" y="{top - 3}">debt rule from {since}</text>')
+        before = dict(series[0][1]).get(since - 1)
+        if not many and before is not None:
+            out.append(f'<text class="n v" x="{edge - 4:.1f}" y="{top - 3}" text-anchor="end">{since - 1}: {number(before, digits, suffix, sign)}</text>')
     for t, name in zip(ticks, names):
         kind = "z" if abs(t) < 1e-12 and sign else "g"
         out.append(f'<line class="{kind}" x1="{left:.1f}" x2="{right:.1f}" y1="{y(t):.1f}" y2="{y(t):.1f}"/>'

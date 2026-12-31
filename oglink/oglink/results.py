@@ -34,8 +34,10 @@ SOURCES = (("Coal", r"coal"), ("Gas", r"gas|ngcc"), ("Oil", r"oil|diesel"), ("Nu
            ("Biomass", r"biomass|bagasse"), ("Solar", r"solar|photovoltaic|pv"), ("Wind", r"wind"))
 
 
-def _figure(title, unit, series, digits=1, suffix="", sign=True) -> dict:
-    return {"title": title, "unit": unit, "digits": digits, "suffix": suffix, "sign": sign, "series": [[n, p] for n, p in series if p]}
+def _figure(title, unit, series, digits=1, suffix="", sign=True, since=None) -> dict:
+    """``since``: the first year of the economy's debt rule, in a figure of the economy."""
+    return {"title": title, "unit": unit, "digits": digits, "suffix": suffix, "sign": sign, "series": [[n, p] for n, p in series if p],
+            **({"since": since} if since else {})}
 
 
 class Saved:
@@ -64,7 +66,10 @@ class Saved:
         self.elec = m["concordance"].get("energy_industry_index")
         self.good = m["concordance"].get("energy_good_index")
         n = len(self.years)
-        before = np.ravel(np.load(cache.parent / "baseline_params.npz", allow_pickle=False)["g_n"])
+        params = np.load(cache.parent / "baseline_params.npz", allow_pickle=False)
+        rule = int(params["tG1"]) if "tG1" in params.files and not params["budget_balance"] else 0
+        self.since = self.start + rule if 0 < rule < n else None        # the debt rule of the economy works from this year on
+        before = np.ravel(params["g_n"])
         grow = (1.0 + np.ravel(self.r["g_n"])[:n - 1]) / (1.0 + before[:n - 1]) if "g_n" in self.r else np.ones(n - 1)
         self.adults = np.concatenate([[1.0], np.cumprod(grow)])
 
@@ -184,7 +189,7 @@ def _rates(s) -> list:
 def _nine(s) -> list:
     """[(what the sender does, what the receiver does)] for each connection: a figure, or numbers before and after."""
     industries, said = s.names["industry_names"], s.said
-    price = _figure("Price homes pay for electricity", CHANGE, [("", s.change("p_i", s.good))], suffix="%") if s.good is not None else None
+    price = _figure("Price homes pay for electricity", CHANGE, [("", s.change("p_i", s.good))], suffix="%", since=s.since) if s.good is not None else None
     business, homes = _uses(s)
     ill = said.get("health", {}).get("morbidity_benefit_by_year") or {}
     who = lambda name: [("homes, electricity", s.sent(name, "home_electricity_musd")), ("homes, fuels", s.sent(name, "home_fuels_musd")),
@@ -193,16 +198,16 @@ def _nine(s) -> list:
     return [
         (_figure("Extra cost of the plan", BN, [("", s.sent("service_costs", "sent_musd"))]), price),
         (_figure("Extra spending on plants and power lines", BN, [("", s.sent("power_build", "plants_and_lines_musd"))]),
-         _figure("Size of the electricity industry", CHANGE, [("capital", s.change("K_m", s.elec, True)), ("labour", s.change("L_m", s.elec, True))], suffix="%")
+         _figure("Size of the electricity industry", CHANGE, [("capital", s.change("K_m", s.elec, True)), ("labour", s.change("L_m", s.elec, True))], suffix="%", since=s.since)
          if s.elec is not None else None),
         (_figure("What the extra money pays for", BN, [("building", s.sent("power_capital", "plants_and_lines_musd")), ("running", s.sent("power_capital", "running_them_musd"))]),
          _figure("Income of the electricity industry that goes to capital", "% of its income", [("without", s.sent("power_capital", "capital_share_before_pct", 1)),
                  ("with", s.sent("power_capital", "capital_share_pct", 1))], suffix="%", sign=False)),
-        (_figure("Interest rate savers earn", "percentage points, change from no policy", [("", s.path(100 * (np.ravel(s.r["r_p"]) - np.ravel(s.b["r_p"]))[:len(s.years)]))], 2),
+        (_figure("Interest rate savers earn", "percentage points, change from no policy", [("", s.path(100 * (np.ravel(s.r["r_p"]) - np.ravel(s.b["r_p"]))[:len(s.years)]))], 2, since=s.since),
          {"title": "Interest rates in CLEWS", "unit": "without the policy, and with it", "numbers": _rates(s)} if s.has_clews else None),
-        (_figure("What industries produce", f"{CHANGE}; the three that move most", _biggest([(n, s.change("Y_m", i, True)) for i, n in enumerate(industries) if i != s.elec]), 2, "%"),
+        (_figure("What industries produce", f"{CHANGE}; the three that move most", _biggest([(n, s.change("Y_m", i, True)) for i, n in enumerate(industries) if i != s.elec]), 2, "%", since=s.since),
          _figure("What businesses need from the plan", f"{CHANGE}; the three that move most", _biggest(business.items()), 2, "%")),
-        (_figure("What homes buy", CHANGE, [("electricity", s.change("C_i", s.good, True)), ("everything together", s.change("C", None, True))], suffix="%")
+        (_figure("What homes buy", CHANGE, [("electricity", s.change("C_i", s.good, True)), ("everything together", s.change("C", None, True))], suffix="%", since=s.since)
          if s.good is not None else None,
          _figure("What homes need from the plan", CHANGE, _biggest(homes.items()), 1, "%")),
         (_figure("Deaths from air pollution", "people a year, change from no policy", [("", s.sent("health", "mortality_deaths_by_year", 1))], 0),
@@ -216,9 +221,9 @@ def _nine(s) -> list:
 def collect(folder) -> dict:
     """Everything the page shows, as plain data."""
     s = Saved(folder)
-    main = [_figure("GDP", CHANGE, [("", s.path(list(s.scenario["answer"]["gdp"].values())))], 2, "%")]
+    main = [_figure("GDP", CHANGE, [("", s.path(list(s.scenario["answer"]["gdp"].values())))], 2, "%", since=s.since)]
     if s.good is not None:
-        main.append(_figure("Price homes pay for electricity", CHANGE, [("", s.change("p_i", s.good))], suffix="%"))
+        main.append(_figure("Price homes pay for electricity", CHANGE, [("", s.change("p_i", s.good))], suffix="%", since=s.since))
     if s.has_clews:
         main += [_figure("Greenhouse gas emissions", CHANGE, [("", _emissions(s))], suffix="%"), _mix(s)]
     nine = []
@@ -230,8 +235,22 @@ def collect(folder) -> dict:
     main = [f for f in main if f and (f.get("groups") or f.get("series"))]
     compare = [*(f for f in main if "series" in f), *(f for i in (0, 3, 6) for f in nine[i]["figures"][:1])]
     if s.good is not None:
-        compare.insert(2, _figure("Electricity homes use", CHANGE, [("", s.change("C_i", s.good, True))], suffix="%"))
-    return {"name": s.scenario["name"], "main": main, "nine": nine, "adds": _adds(s), "compare": compare}
+        compare.insert(2, _figure("Electricity homes use", CHANGE, [("", s.change("C_i", s.good, True))], suffix="%", since=s.since))
+    return {"name": s.scenario["name"], "main": main, "nine": nine, "adds": _adds(s), "compare": compare, "debt_rule": debt_rule(s)}
+
+
+def debt_rule(s) -> str:
+    """How far the later years rest on the rule that brings public debt back to its target, in words."""
+    if not s.since:
+        return ""
+    says = f"From {s.since} (shaded) the economy model changes public services every year to bring public debt back to its target, with the scenario and without it."
+    if "debt_rule" not in s.r or "debt_rule" not in s.b:
+        return says
+    year = max((y for y in s.years if y % 10 == 0 and y >= s.since), default=s.last)
+    more = 100 * float(np.ravel(s.r["debt_rule"])[year - s.start] - np.ravel(s.b["debt_rule"])[year - s.start])
+    if round(abs(more), 2) == 0:
+        return f"{says} The scenario adds nothing to that in {year}."
+    return f"{says} In {year} the scenario adds {'a cut' if more < 0 else 'a rise'} of {abs(more):.2f}% of GDP to that."
 
 
 def _adds(s) -> dict | None:
@@ -259,7 +278,7 @@ def _adds(s) -> dict | None:
 def _svg(f) -> str:
     if "groups" in f:
         return figure.shares(f["title"], f["unit"], f["groups"], f["order"])
-    return figure.lines(f["title"], f["unit"], f["series"], digits=f["digits"], suffix=f["suffix"], sign=f["sign"])
+    return figure.lines(f["title"], f["unit"], f["series"], digits=f["digits"], suffix=f["suffix"], sign=f["sign"], since=f.get("since"))
 
 
 def _slug(text) -> str:
@@ -305,6 +324,7 @@ def write(folder) -> dict:
         for c in data["nine"] if not c["off"])
     off = "; ".join(f"{c['number']} {c['name']} ({c['off']})" for c in data["nine"] if c["off"])
     say = {"NAME": html.escape(scenario["name"]), "ABOUT": html.escape(" ".join(about(scenario))), "STATE": html.escape(state(scenario)), "MAIN": main, "NINE": rows,
+           "RULE": f"<p class='soft'>{html.escape(data['debt_rule'])}</p>" if data["debt_rule"] else "",
            "OFF": f"<p class='soft'>Not used in this scenario: {html.escape(off)}.</p>" if off else "", "ADDS": _adds_html(data["adds"])}
     text = TEMPLATE.read_text(encoding="utf-8")
     for k, v in say.items():
