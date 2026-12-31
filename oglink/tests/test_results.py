@@ -143,7 +143,7 @@ def test_the_page_shows_what_customers_and_the_budget_pay(folder):
     path.write_text(json.dumps(d))
     pay, bills = results.collect(folder)["nine"][8]["figures"]
     assert pay["series"] == [["customers", [[2030, 3.0]]], ["the public budget", [[2030, 0.8]]]]
-    assert "customers paying all of it" in bills["unit"] and bills["series"] == [["homes, electricity", [[2030, -0.8]]]]
+    assert bills["unit"] == "homes, electricity, billion US$ a year" and bills["series"] == [["homes, electricity", [[2030, 0.8]]]]
 
 
 def test_what_each_connection_adds(folder):

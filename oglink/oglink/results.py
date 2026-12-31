@@ -223,9 +223,11 @@ def _nine(s) -> list:
     price = _figure("Price homes pay for electricity", CHANGE, [("", s.price())], suffix="%", since=s.since) if s.good is not None else None
     business, homes = _uses(s)
     ill = said.get("health", {}).get("morbidity_benefit_by_year") or {}
-    who = lambda name: [("homes, electricity", s.sent(name, "home_electricity_musd")), ("homes, fuels", s.sent(name, "home_fuels_musd")),
-                        ("businesses", s.sent(name, "firms_musd"))]
+    who = lambda name, times: [("homes, electricity", s.sent(name, "home_electricity_musd", times)), ("homes, fuels", s.sent(name, "home_fuels_musd", times)),
+                               ("businesses", s.sent(name, "firms_musd", times))]
     seen = lambda rows: [(n, p) for n, p in rows if any(abs(v) > 1e-6 for _, v in p)]
+    paid, helped = seen(who("carbon_payments", 0.001)), seen(who("who_pays", -0.001))
+    only = lambda rows: f"{rows[0][0]}, " if len(rows) == 1 else ""             # one line alone has no name in the figure
     return [
         (_figure("Extra cost of the plan", BN, [("", s.sent("service_costs", "sent_musd"))]), price),
         (_figure("Extra spending on plants and power lines", BN, [("", s.sent("power_build", "plants_and_lines_musd"))]),
@@ -244,9 +246,9 @@ def _nine(s) -> list:
         (_figure("Deaths from air pollution", "people a year, change from no policy", [("", s.sent("health", "mortality_deaths_by_year", 1))], 0),
          _figure("People and their work", CHANGE, [("adults", s.path(100 * (s.adults - 1))),
                  ("work per adult", [[int(y), round(100 * v, 5)] for y, v in sorted(ill.items()) if int(y) <= s.last])], 2, "%")),
-        (_figure("Carbon payments", BN, [("", s.sent("carbon_payments", "moved_musd"))]), _figure("Who pays them", BN, seen(who("carbon_payments")))),
+        (_figure("Carbon payments", BN, [("", s.sent("carbon_payments", "moved_musd"))]), _figure("Who pays them", only(paid) + BN, paid)),
         (_figure("Who pays the extra cost", "billion US$ a year", [("customers", s.sent("who_pays", "customers_still_pay_musd")), ("the public budget", s.sent("who_pays", "moved_musd", -0.001))]),
-         _figure("Whose bills the budget makes smaller", "billion US$ a year, change from customers paying all of it", seen(who("who_pays"))))]
+         _figure("What the budget takes off bills", only(helped) + "billion US$ a year", helped))]
 
 
 def collect(folder) -> dict:

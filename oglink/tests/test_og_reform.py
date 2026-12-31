@@ -47,7 +47,7 @@ def with_own_reform(tmp_path, monkeypatch, *, solved=True):
 
     def context(country, prebuilt, listen=None):
         ctx = real(country, prebuilt, listen)
-        ctx.og_base = begin.setdefault("base", SimpleNamespace(T=ctx.og_reform.T, M=1, Z=np.ones_like(ctx.og_reform.Z)))
+        ctx.og_base = begin.setdefault("base", SimpleNamespace(T=ctx.og_reform.T, M=1, Z=np.ones_like(ctx.og_reform.Z), g_n=np.zeros(ctx.og_reform.T)))
         ctx.og_reform.Z = ctx.og_reform.Z + 0.03
         ctx.start_tpi = {k: np.full(ctx.og_reform.T, 1.03) for k in "YCKLrw"} if solved else None
         return ctx

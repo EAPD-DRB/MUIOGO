@@ -27,7 +27,7 @@ def toy(tmp_path, monkeypatch, fail_at=()):
         if solved[-1] in fail_at:
             raise RuntimeError("Steady state equilibrium not found")
         return {k: np.full(T, z) for k in "YCKLrw"}
-    template = SimpleNamespace(T=T, M=1, Z=np.ones((T, 1)))
+    template = SimpleNamespace(T=T, M=1, Z=np.ones((T, 1)), g_n=np.zeros(T))
     prebuilt = (template, {k: np.ones(T) for k in "YCKLrw"}, str(tmp_path), {"Z": np.ones((T, 1))})
     country = SimpleNamespace(scenario=SimpleNamespace(og_start_year=START))
     full = framework.context(country, prebuilt)
@@ -61,6 +61,15 @@ def test_a_step_that_does_not_solve_is_said_and_its_part_is_not_lost(tmp_path, m
     both = rows["building plants, not buying fuel and capital, not running costs"]
     assert both["GDP"][5] == pytest.approx(6.0)
     assert sum(added["GDP"][5] for added in rows.values()) == pytest.approx(31.0)
+
+
+def test_people_who_live_longer_count_in_amounts_and_not_in_prices():
+    more_people = np.r_[0.01, np.zeros(T - 1)]
+    ctx = SimpleNamespace(og_base=None, og_reform=SimpleNamespace(T=T, g_n=np.zeros(T)), extras={}, concordance=SimpleNamespace(energy_industry_index=0, energy_good_index=None),
+                          base_tpi={"Y": np.ones(T), "p_m": np.ones((T, 1))}, reform_tpi={"Y": np.ones(T), "p_m": np.ones((T, 1)), "g_n": more_people})
+    found = each_channel.changes(ctx)
+    np.testing.assert_allclose(found["GDP"][:3], [0.0, 1.0, 1.0])
+    assert not found["price the electricity industry charges"].any()
 
 
 def test_the_last_step_leaves_nothing_out():

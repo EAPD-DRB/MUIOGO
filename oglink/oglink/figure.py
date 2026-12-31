@@ -91,7 +91,7 @@ def lines(title, unit, series, *, digits=1, suffix="", sign=True, since=None) ->
         out.append(f'<line class="{kind}" x1="{left:.1f}" x2="{right:.1f}" y1="{y(t):.1f}" y2="{y(t):.1f}"/>'
                    f'<text x="{left - 5:.1f}" y="{y(t) + 4:.1f}" text-anchor="end">{name}</text>')
     marks = [t for t in range(x0, x1 + 1) if t % 10 == 0]
-    out += [f'<text x="{x(t):.1f}" y="{H - 3}" text-anchor="middle">{t}</text>' for t in marks if x(t) - left > 8 or t == x0]
+    out += [f'<text x="{min(x(t), W - _wide(str(t)) / 2 - 1):.1f}" y="{H - 3}" text-anchor="middle">{t}</text>' for t in marks if x(t) - left > 8 or t == x0]
     for i, (_, p) in enumerate(series):
         out.append(f'<path class="l{i % 4}" d="' + "".join(f"{'L' if k else 'M'}{x(a):.1f} {y(b):.1f}" for k, (a, b) in enumerate(p)) + '"/>')
     for i, text in enumerate(ends if below else ()):

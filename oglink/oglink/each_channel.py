@@ -78,7 +78,7 @@ def run(full, prebuilt, solve_reform, out_dir, *, seconds=None, tell=None) -> li
 
 
 def changes(ctx) -> dict:
-    """{what: change against the baseline, in %, by model year}"""
+    """{what: change against the baseline, in %, by model year}. Amounts are of the whole country: cleaner air also means more people."""
     T, b, r = int(ctx.og_reform.T), ctx.base_tpi, ctx.reform_tpi
     ports = ctx.concordance
     industry, good = (getattr(ports, k, None) for k in ("energy_industry_index", "energy_good_index"))
@@ -93,7 +93,8 @@ def changes(ctx) -> dict:
         if good is not None:
             out["price homes pay for electricity"] = 100.0 * (
                 measures.price_paid(r, ctx.og_reform.tau_c, good, T) / measures.price_paid(b, tax, good, T) - 1.0)
-    return out
+    adults = connections.adults_ratio(ctx)
+    return {k: v if "price" in k else 100.0 * ((1.0 + v / 100.0) * adults - 1.0) for k, v in out.items()}
 
 
 def parts(results) -> list:
