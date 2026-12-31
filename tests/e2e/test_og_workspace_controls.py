@@ -31,7 +31,7 @@ def test_parameter_controls(page):
         const {default: Parameters} = await import('/App/Controller/OGParameters.js');
         const {Model} = await import('/App/Model/OGParameters.Model.js');
         localStorage.setItem('osy-ogc-country', JSON.stringify({country_id: 'ETH', country_name: 'Ethiopia'}));
-        localStorage.setItem('osy-pageId', 'OGParameters');
+        sessionStorage.setItem('osy-pageId', 'OGParameters');
         const model = new Model({
             start_year: {shape: 'scalar', default: 2025, title: 'Start year'},
             frisch: {shape: 'scalar', default: 1.5, title: 'Frisch elasticity'}

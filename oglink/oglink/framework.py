@@ -28,17 +28,26 @@ class ExperimentContext:
                                               # via baseline_meta.json (the link can't import the country
                                               # package to compute them). None / ports None -> energy
                                               # channels skip (the country can't be coupled on energy).
+    baseline_dir: str | None = None           # where this run's OG baseline was exported to
+    industry_names: list | None = None        # the OG model's industries and goods, in column order
+    good_names: list | None = None
     og_reform: Any = None                     # Specifications the pre-solve channels mutate
+    og_base: Any = None                       # the baseline's settings, never changed. og_reform starts as the same, or
+                                              # with the changes of the user's own OG reform. None -> og_reform's
     base_tpi: dict | None = None              # baseline OG outputs (always solved before any channel)
+    start_tpi: dict | None = None             # what the user's own OG reform does alone, when there is one and it is solved
     reform_tpi: dict | None = None            # reform OG outputs (for og->clews channels)
     clews: dict = field(default_factory=dict)
     clews_inputs: dict = field(default_factory=dict)  # OG->CLEWS artifacts to write
     extras: dict = field(default_factory=dict)        # e.g. the mortality shock for the runtime
     provenance: list = field(default_factory=list)
+    listen: Any = None                        # called with each record as it is made (the loop's page)
 
     def log(self, channel: str, **info) -> dict:
         rec = {"channel": channel, **info}
         self.provenance.append(rec)
+        if self.listen:
+            self.listen(rec)
         return rec
 
 
@@ -64,6 +73,18 @@ def _load_concordance(base_dir):
     return Concordance(**con)
 
 
+def _load_names(base_dir):
+    """(industry names, good names) the OG runner exported for this baseline; (None, None) when absent."""
+    import json
+
+    path = os.path.join(base_dir, "baseline_meta.json")
+    if not os.path.exists(path):
+        return None, None
+    with open(path, encoding="utf-8-sig") as f:
+        meta = json.load(f)
+    return meta.get("industry_names"), meta.get("good_names")
+
+
 def _fresh_reform(template):
     """A clean reform copy of the OGParams template for the next experiment's pre-solve channels to
     mutate. (baseline/baseline_dir/output_base + the e-cache are set runner-side on the real
@@ -78,50 +99,50 @@ def _solve_step(solve_reform, baseline_arrays, base_dir, reform_dir, country):
     def solve_step(ctx):
         ctx.reform_tpi = solve_reform(ctx.og_reform, baseline_arrays, ctx.extras.get("health_shock"),
                                       base_dir, reform_dir, country)
+        if "money" in ctx.extras:                    # money came from CLEWS: did the economy receive it?
+            from . import run_check
+            run_check.check(ctx)
         return ctx.reform_tpi
     return solve_step
 
 
+def _own_reform(base_dir, template):
+    """(the baseline's settings, the user's own OG reform solved alone or None). ``template`` holds the settings a run starts
+    from: the baseline's, or with an own reform in ``base_dir`` that reform's."""
+    from . import serde
+    if not base_dir or not os.path.exists(os.path.join(base_dir, "og_changes.json")):
+        return template, None
+    base, _, _ = serde.load_baseline_bundle(*(os.path.join(base_dir, f"baseline_{k}.npz") for k in ("params", "solution")))
+    alone = os.path.join(base_dir, "start_solution.npz")
+    return base, serde.load_solution(alone) if os.path.exists(alone) else None
+
+
+def context(country, prebuilt, listen=None) -> ExperimentContext:
+    """A run that is ready for its channels: the solved baseline, and a clean copy of the settings to change."""
+    template, base_tpi, base_dir, _ = prebuilt
+    ctx = ExperimentContext(country=country, listen=listen, baseline_dir=base_dir, base_tpi=base_tpi,
+                            concordance=_load_concordance(base_dir), og_reform=_fresh_reform(template))
+    ctx.industry_names, ctx.good_names = _load_names(base_dir)
+    ctx.og_base, ctx.start_tpi = _own_reform(base_dir, template)
+    return ctx
+
+
 def run(experiment_fn, country, *, solve_reform, export_baseline=None,
-        out_root="./oglink_runs", prebuilt=None) -> ExperimentContext:
+        out_root="./oglink_runs", prebuilt=None, listen=None) -> ExperimentContext:
     """Run one experiment. ``experiment_fn(ctx, solve)`` calls channels and calls solve(ctx) once.
     A ``prebuilt`` tuple (og_template, base_tpi, base_dir, baseline_arrays) reuses an already-exported
     baseline (the battery reuses one across reforms instead of re-exporting the identical baseline);
     otherwise ``export_baseline`` is required."""
     name = getattr(experiment_fn, "__name__", "experiment")
-    ctx = ExperimentContext(country=country)
     reform_dir = os.path.join(out_root, name, "reform")
-    if prebuilt is not None:
-        template, ctx.base_tpi, base_dir, baseline_arrays = prebuilt
-    elif export_baseline is not None:
-        template, ctx.base_tpi, base_dir, baseline_arrays = export_baseline(country, out_root)
-    else:
-        raise ValueError("run() needs either prebuilt=(...) or export_baseline=callable")
-    ctx.concordance = _load_concordance(base_dir)
-    ctx.og_reform = _fresh_reform(template)
+    if prebuilt is None:
+        if export_baseline is None:
+            raise ValueError("run() needs either prebuilt=(...) or export_baseline=callable")
+        prebuilt = export_baseline(country, out_root)
+    _, _, base_dir, baseline_arrays = prebuilt
+    ctx = context(country, prebuilt, listen)
     experiment_fn(ctx, _solve_step(solve_reform, baseline_arrays, base_dir, reform_dir, country))
     return ctx
-
-
-def run_across_steps(step_fns, country, *, export_baseline, solve_reform,
-                     out_root="./oglink_runs") -> list:
-    """Export the baseline ONCE, then one reform per CUMULATIVE step. ``step_fns`` is a list of
-    (label, step_fn(ctx, solve)); each shares the baseline -- the layered 'what does each added channel
-    do' view. A non-converging step is recorded and skipped, not fatal to the batch."""
-    template, base_tpi, base_dir, baseline_arrays = export_baseline(country, out_root)
-    concordance = _load_concordance(base_dir)
-    results = []
-    for label, step_fn in step_fns:
-        ctx = ExperimentContext(country=country, base_tpi=base_tpi, concordance=concordance)
-        ctx.og_reform = _fresh_reform(template)
-        reform_dir = os.path.join(out_root, "across_steps", label)
-        try:
-            step_fn(ctx, _solve_step(solve_reform, baseline_arrays, base_dir, reform_dir, country))
-        except Exception as e:  # noqa: BLE001 -- one non-converging step must not kill the whole batch
-            print(f"[across_steps] step '{label}' did NOT solve: {type(e).__name__}: {e}")
-            ctx.extras["error"] = f"{type(e).__name__}: {e}"
-        results.append((label, ctx))
-    return results
 
 
 def preflight(active: list[str]) -> list[str]:

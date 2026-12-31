@@ -63,7 +63,7 @@ WORKER_PATH = Path(__file__).parent / "ogc_worker.py"
 _ITERATION_RE = re.compile(r"Iteration:\s*(\d+)")
 
 
-def _process_cmdline(pid) -> str | None:
+def process_cmdline(pid) -> str | None:
     """Best-effort command line of a running pid, or None if it cannot be read."""
     try:
         pid = int(pid)
@@ -117,7 +117,7 @@ def kill_worker_tree(pid, run_dir) -> bool:
     """
     if not pid:
         return False
-    cmdline = _process_cmdline(pid)
+    cmdline = process_cmdline(pid)
     if not cmdline or WORKER_PATH.name not in cmdline:
         return False
     if not _names_run_dir(cmdline, run_dir):

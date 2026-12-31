@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Before a run</title>
+<style>
+:root{color-scheme:light;--page:#eeeeec;--card:#fff;--well:#f5f5f3;--ink:#191919;--soft:#62625f;--line:#dededb;--clews:#1866c0;--og:#7d7d7a;--good:#0a7a1c;--warn:#a35a00;--bad:#b32021;--glint:rgba(255,255,255,.32)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0e0f10;--card:#17191a;--well:#1f2224;--ink:#efefef;--soft:#a3a6a8;--line:#303437;--clews:#4a9dfa;--og:#9a9c9e;--good:#35c44c;--warn:#f0a63c;--bad:#ff7b7c;--glint:rgba(0,0,0,.22)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:14px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr) 276px;grid-template-areas:"top top" "board side" "dials dials"}
+section,header,aside{background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:0}
+h1,h2,h3,p{margin:0}button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--clews);outline-offset:2px;border-radius:6px}
+.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}.off{color:var(--soft)}
+.count.stops{background:var(--bad)}.count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--warn);color:var(--card);font-size:11px;font-weight:700}
+
+header{grid-area:top;display:flex;align-items:center;gap:14px 28px;padding:12px 16px;flex-wrap:wrap}
+#lamp{width:20px;height:20px;border-radius:50%;background:currentColor;box-shadow:0 0 0 5px color-mix(in srgb,currentColor 20%,transparent)}
+#head{display:flex;align-items:center;gap:14px;margin-right:auto}#head h1{font-size:20px;line-height:1.15;font-weight:650}#head p{color:var(--soft)}
+#track{display:flex}
+#track button{display:grid;justify-items:center;align-content:start;gap:3px;width:98px;text-align:center;line-height:1.25;position:relative;font-size:12px;color:var(--soft)}
+#track button+button::before{content:"";position:absolute;top:12px;right:50%;width:98px;height:2px;background:var(--line);z-index:0}#track small{font-size:11px;color:var(--soft);font-weight:400}
+#track button.done+button::before{background:var(--good)}
+#track i{position:relative;z-index:1;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--card);font-style:normal;font-weight:700;font-size:12px}
+#track .done i{background:var(--good);border-color:var(--good);color:var(--card)}
+#track .wait i{border-color:var(--warn);color:var(--warn)}
+#track .next{color:var(--ink);font-weight:650}#track .next i{background:var(--ink);border-color:var(--ink);color:var(--card)}
+#track [aria-pressed=true] span,.line[aria-pressed=true] b{text-decoration:underline;text-underline-offset:3px}
+
+#board{grid-area:board;display:grid;grid-template-columns:118px minmax(0,1fr) 118px;padding:14px}
+.model{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--well);border:2px solid;border-radius:10px;padding:10px 6px;position:relative;text-align:center;width:100%}
+.model h2{font-size:15px;font-weight:650}.model small{color:var(--soft);font-size:11px;display:block;line-height:1.3}
+.model .count{position:absolute;top:8px;right:8px}
+#clews{border-color:var(--clews)}#og{border-color:var(--og)}
+#tiles{display:grid;grid-template-columns:repeat(3,17px);gap:4px;justify-content:center}
+#tiles i{height:17px;border-radius:3px;background:var(--og);opacity:.4}#tiles i.lit{opacity:1;background:var(--ink);color:var(--card);display:grid;place-items:center}
+#tiles i.whole{grid-column:1/-1;height:44px}
+#lines{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;align-content:space-between;gap:1px}#lines h3{margin:0 14px;font-size:12px;font-weight:400;color:var(--soft)}#lines h3.back{margin-top:6px}
+#key{display:flex;flex-wrap:wrap;gap:4px 14px;grid-column:1/-1;padding-top:10px;font-size:11px;color:var(--soft)}#key span{display:inline-flex;align-items:center;gap:5px}#key .lamp{display:grid;gap:0;width:13px;height:13px;font-size:8px}#key #gear{margin-left:auto;color:var(--ink)}#key .thick{width:22px;height:7px;background:var(--clews)}
+.line{display:block;width:100%;min-width:0;padding:1px 0}
+.line .top{display:flex;align-items:center;gap:7px;padding:0 14px}.line b{font-weight:600;white-space:nowrap}.line .top span:last-child{margin-left:auto;color:var(--soft);font-variant-numeric:tabular-nums;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lamp{flex:none;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:currentColor;font-size:10px;font-weight:800;line-height:1}.lamp::before{content:attr(data-mark);color:var(--card)}
+.pipe{display:flex;align-items:center;height:15px;color:var(--clews)}.back .pipe{color:var(--og);flex-direction:row-reverse}
+.pipe i{display:block;flex:1;height:var(--h,3px);background:currentColor;position:relative;overflow:hidden}
+.pipe .tip{flex:none;width:0;height:0;border:solid transparent;border-width:calc(var(--h,3px)/2 + 3px) 0 calc(var(--h,3px)/2 + 3px) 9px;border-left-color:currentColor}
+.back .pipe .tip{border-width:calc(var(--h,3px)/2 + 3px) 9px calc(var(--h,3px)/2 + 3px) 0;border-right-color:currentColor}
+.flows .pipe i::after{content:"";position:absolute;inset:0 -28px 0 0;background:repeating-linear-gradient(90deg,var(--glint) 0 7px,transparent 7px 28px);animation:go 1.3s linear infinite}
+.back.flows .pipe i::after{animation-direction:reverse}
+@keyframes go{from{transform:translateX(-28px)}to{transform:none}}
+.half .pipe i::after{display:none}.half .pipe i{-webkit-mask:repeating-linear-gradient(90deg,#000 0 14px,transparent 14px 20px);mask:repeating-linear-gradient(90deg,#000 0 14px,transparent 14px 20px)}
+.cut .pipe{color:var(--line)}.cut .pipe i{flex:0 0 38%}.cut .pipe em{flex:1;text-align:center;font-style:normal;font-weight:800;color:var(--bad)}
+.idle .pipe{color:var(--line)}.idle .pipe i{background:none;border-top:2px dotted currentColor;height:0}
+.idle b,.cut b{color:var(--soft)}
+#gear{justify-self:center;display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:2px 5px 2px 10px;font-size:12px}
+
+#dials{grid-area:dials;padding:12px 14px}#dials h2{font-size:14px;font-weight:650}#dials h2+p{color:var(--soft);font-size:12px;margin-bottom:10px}
+.key{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}.keys>span{margin-right:14px;white-space:nowrap}
+#match{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:30px}#match h3{font-size:12px;font-weight:600;margin-bottom:6px}
+.bars{display:grid;width:100%;gap:7px;font-size:12px}.bars span{display:block;color:var(--soft)}.bars i{display:block;height:12px;border-radius:0 3px 3px 0;min-width:2px;margin-top:2px}.bars b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;align-items:center;width:100%;height:21px;font-size:12px}.row>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.row:hover{background:var(--well)}.row[aria-pressed=true]{background:var(--well)}.row.far>span:first-child{font-weight:650}
+.scale{position:relative;height:100%;margin:0 38px 0 30px;font-size:11px;font-variant-numeric:tabular-nums}.scale u{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.scale i{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;box-shadow:0 0 0 2px var(--card)}.scale em{position:absolute;top:50%;height:4px;margin-top:-2px;background:var(--line)}.far .scale em{background:var(--warn)}
+.scale b{position:absolute;top:50%;transform:translate(-50%,-50%);font-weight:400;color:var(--soft)}.scale b.l{transform:translate(calc(-100% - 9px),-50%)}.scale b.r{transform:translate(9px,-50%)}.axis{height:16px;color:var(--soft);cursor:default}.axis:hover{background:none}.axis b{white-space:nowrap}
+#dark{position:relative}#dark #match{opacity:.35}#dark button.need{position:absolute;inset:0;margin:auto;height:max-content;width:max-content;max-width:90%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 16px;font-weight:600}
+
+aside{grid-area:side;position:relative;min-height:200px}#side{position:absolute;inset:0;overflow:auto;padding:14px}
+#side>*+*{margin-top:9px}aside h3{font-size:16px;font-weight:650;line-height:1.25}aside .kind{font-size:12px;color:var(--soft)}aside .say{color:var(--soft)}
+aside svg{display:block;width:100%;overflow:visible}
+aside details{border-top:1px solid var(--line);padding-top:7px;font-size:12px}aside summary{cursor:pointer;overflow-wrap:anywhere}aside details p{color:var(--soft);margin:5px 0 0;overflow-wrap:anywhere}
+code{display:block;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--well);border-radius:6px;padding:7px 8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto}
+.copy{background:var(--ink);color:var(--card);border-radius:7px;padding:6px 14px;font-weight:600}.act details{border:0}.act code{margin-top:6px}.copy.small{padding:3px 9px;font-size:12px;margin-top:6px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "board" "side" "dials"}#side{position:static}aside{min-height:0}}
+@media(max-width:560px){#match{grid-template-columns:minmax(0,1fr);gap:14px}.row{grid-template-columns:104px minmax(0,1fr);gap:4px}.line .top span:last-child{white-space:nowrap}main{padding:8px}#board{grid-template-columns:70px minmax(0,1fr) 70px;padding:8px}.model{padding:26px 3px 8px}.model h2{font-size:13px}#tiles{grid-template-columns:repeat(3,14px);gap:3px}#tiles i{height:14px}.line .top{padding:0 6px;gap:5px;font-size:12px}.line .top span:last-child{font-size:11px}#track{width:100%}#track button{width:20%;font-size:11px}#track button+button::before{width:100%}#track small{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.flows .pipe i::after{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header><div id="head"><span id="lamp"></span><div><h1 id="word"></h1><p id="country"></p></div></div><nav id="track" aria-label="Steps to a run"></nav></header>
+<section id="board" aria-label="What passes between the two models"><button class="model" id="clews"></button><div id="lines"></div><button class="model" id="og"></button><div id="key"></div></section>
+<section id="dials"></section>
+<aside><div id="side" aria-live="polite"></div></aside>
+</main>
+<script>
+"use strict";
+const S = /*DATA*/null, $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
+const draw = (tag, at, into) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); into.append(e); return e; };
+const plain = t => t.replace(/this OG model/g, "the economy model").replace("the OG model", "the economy model");
+const say = t => t ? t[0].toUpperCase() + t.slice(1) + (/[.?!]$/.test(t) ? "" : ".") : "";
+const usd = m => m >= 1000 ? `$${(m / 1000).toFixed(m < 1e5 ? 1 : 0)} bn` : `$${m < 10 ? m.toFixed(1) : Math.round(m)} m`;
+const LOOK = {"works": ["\u2713", "good", "flows"], "in part": ["~", "warn", "flows half"], "left out": ["\u2715", "bad", "cut"], "not used": ["\u2013", "off", "idle"], "not checked": ["?", "off", "idle"]};
+const step = id => S.steps.find(s => s.id === id), next = S.steps.find(s => s.state === "next");
+const alerts = side => step("improve").items.filter(x => x.side === side);
+const badge = side => { const stops = step("fix").items.filter(x => x.side === side).length, n = stops || alerts(side).length; if (!n) return null; const b = make("span", "count" + (stops ? " stops" : ""), stops ? "!" : String(n)); b.title = stops ? "This stops a run" : n + " to look at"; return b; };
+const about = side => [...step("fix").items.filter(x => x.side === side), ...alerts(side)];
+
+/* one thing is open at a time on the right; the next step is there first */
+let open = null;
+function pick(button, fill) {
+  button.setAttribute("aria-pressed", "false");
+  button.onclick = () => { const same = open === button; if (open) open.setAttribute("aria-pressed", "false"); open = same ? null : button;
+    if (same) showStep(next); else { button.setAttribute("aria-pressed", "true"); $("side").replaceChildren(...fill().filter(Boolean)); } };
+  return button;
+}
+function copy(text, small) {
+  const b = make("button", "copy" + (small ? " small" : ""), small ? "Copy" : "Copy command"), box = make("code", "", text);
+  b.onclick = async () => { try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { const r = document.createRange(); r.selectNodeContents(box); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = "Selected"; } setTimeout(() => b.textContent = small ? "Copy" : "Copy command", 1500); };
+  return small ? [box, b] : [make("div", "act", b, make("details", "", make("summary", "", "Show command"), box))];
+}
+function remedy(how) {
+  if (!how) return [];
+  const at = how.indexOf("{\"countries\""), words = at > 0 ? how.slice(0, at).replace(/:\s*$/, "") : how;
+  return [make("p", "say", say(words)), ...(at > 0 ? copy(how.slice(at), true) : [])];
+}
+const list = items => items.map(x => { const d = make("details", "", make("summary", "", say(x.problem)), ...remedy(x.fix)); d.open = items.length === 1; return d; });
+const title = (kind, text) => [make("p", "kind", kind), make("h3", "", text)];
+const stepSide = s => [...title(s === next ? "Next step" : {"done": "Done", "can wait": "Can wait", "not yet": "Later"}[s.state] || "", s.do), s.why && s.state !== "done" ? make("p", "say", s.why) : null,
+  ...list(s.items), ...(s.command && s.state !== "done" ? copy(s.command) : [])];
+const showStep = s => $("side").replaceChildren(...stepSide(s).filter(Boolean));
+
+/* top */
+const off = S.connections.filter(x => ["in part", "left out"].includes(x.state)).length, tidy = n => n.replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase());
+const limited = S.connections.some(x => ["in part", "left out"].includes(x.state)), ready = S.verdict === "ready";
+$("head").className = ""; $("lamp").className = !ready ? "bad" : limited ? "warn" : "good";
+$("word").textContent = !ready ? "Not yet: these two models cannot run together" : limited ? `Yes, but ${off} of 8 links do not fully work` : "Yes, these two models can run together";
+$("country").textContent = S.country + (S.policy_run ? `. Policy to test: ${tidy(S.policy_run)}` : ". No policy chosen yet"); document.title = S.country + ": " + $("word").textContent;
+for (const s of S.steps) {
+  const face = make("i", "", s.state === "done" ? "\u2713" : s.items.length ? String(s.items.length) : s.state === "next" ? "\u25B6" : ""), b = make("button", {"done": "done", "next": "next", "can wait": "wait"}[s.state] || "", face, make("span", "", s.name), make("small", "", {"done": "done", "next": "do this next", "can wait": "optional", "not yet": ""}[s.state]));
+  b.title = s.do; $("track").append(pick(b, () => stepSide(s)));
+}
+
+/* the two models */
+const ring = p => { const svg = document.createElementNS(NS, "svg"), r = 25, all = 2 * Math.PI * r; svg.setAttribute("viewBox", "0 0 64 64"); svg.setAttribute("width", 64); svg.setAttribute("height", 64); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", p + "% of GDP");
+  draw("circle", {cx: 32, cy: 32, r, fill: "none", stroke: "var(--line)", "stroke-width": 8}, svg);
+  draw("circle", {cx: 32, cy: 32, r, fill: "none", stroke: "var(--clews)", "stroke-width": 8, "stroke-dasharray": `${all * Math.min(p, 100) / 100} ${all}`, transform: "rotate(-90 32 32)"}, svg);
+  draw("text", {x: 32, y: 36.5, "text-anchor": "middle", "font-size": 13, "font-weight": 650, fill: "var(--ink)"}, svg).textContent = Math.round(p) + "%"; return svg; };
+const years = S.clews_years ? S.clews_years.join("\u2013") : null;
+$("clews").append(...[make("div", "", make("h2", "", "Energy, land, water"), make("small", "", "the plan, in CLEWS")), S.clews_cost_pct_gdp ? make("div", "", ring(S.clews_cost_pct_gdp), make("small", "", "of GDP each year")) : null, years ? make("small", "", years) : null, badge("CLEWS")].filter(Boolean));
+pick($("clews"), () => [...title("The plan", "Energy, land, water"), make("p", "say", "CLEWS finds the cheapest way to supply energy, food, water and transport."), make("p", "say", S.clews_cost_pct_gdp ? `It covers ${years}. Everything in it costs ${usd(S.clews_cost_musd)} a year, ${S.clews_cost_pct_gdp}% of GDP.` : "Not all of it could be read."), ...list(about("CLEWS"))]);
+const tiles = make("div"); tiles.id = "tiles";
+if (S.og_industries === 1) tiles.append(make("i", "whole")); else for (let k = 0; k < (S.og_industries || 0); k++) { const n = (S.industries || [])[k], i = make("i", n && n === S.electricity ? "lit" : ""); if (n) i.title = n; if (n && n === S.electricity) i.textContent = "\u26A1\uFE0E"; tiles.append(i); }
+$("og").append(...[make("div", "", make("h2", "", "Economy"), make("small", "", "people and firms, in " + (S.og_model || "OG").toUpperCase())), S.og_industries ? make("div", "", tiles) : null, S.og_industries ? make("small", "", S.og_industries === 1 ? "one industry makes everything" : S.og_industries + " industries, " + (S.electricity ? "\u26A1\uFE0E is electricity" : "none is electricity alone")) : null, S.og_start_year ? make("small", "", "starts in " + S.og_start_year) : null, badge("OG")].filter(Boolean));
+pick($("og"), () => [...title("The economy", "People and firms"), make("p", "say", "The economy model follows what people earn, buy and save, and what firms make."), make("p", "say", !S.og_industries ? "The model could not be read." : S.og_industries === 1 ? "One industry makes everything. The link needs several, with electricity on its own." : S.electricity ? `${S.industries.join(", ")}. Electricity is on its own.` : `${(S.industries || []).join(", ") || S.og_industries + " industries"}. None is electricity alone.`), ...list(about("OG"))]);
+
+/* the eight lines: colour = where it comes from, thickness = money, lamp = state */
+let group = "";
+const most = Math.max(1, ...S.connections.map(x => x.flow ? x.flow.musd : 0));
+for (const x of S.connections) {
+  const [mark, tone, how] = LOOK[x.state], back = x.to === "plan", lamp = make("span", "lamp " + tone); lamp.dataset.mark = mark; lamp.setAttribute("role", "img"); lamp.setAttribute("aria-label", x.state);
+  const amount = x.state === "left out" ? "off: " + plain(x.why) : x.state === "in part" ? "in part: " + x.why.replace(/^this OG model has no electricity industry of its own, so /, "")
+    : x.state === "not checked" ? "not known yet" : x.id === "carbon_payments" && !x.flow ? "none in this policy" : x.id === "who_pays" ? (S.budget_pays ? "the government, in part" : "customers") : x.air_pct != null ? `${Math.abs(x.air_pct)}% ${x.air_pct > 0 ? "more" : "less"} pollution`
+    : x.flow ? (x.flow.policy ? `up to ${usd(x.flow.musd)} a year` : `${usd(x.flow.musd)} a year today`) : back ? "found by the run" : "";
+  if (group !== x.direction) $("lines").append(make("h3", back ? "back" : "", (back ? "\u2190 " : "") + (group = x.direction) + (back ? "" : " \u2192")));
+  const pipe = make("span", "pipe", make("i"), ...(how === "cut" ? [make("em", "", "\u2715"), make("i")] : []), make("span", "tip")); pipe.style.setProperty("--h", (x.flow && how !== "cut" ? Math.max(3, 14 * x.flow.musd / most) : 3).toFixed(1) + "px");
+  const b = make("button", `line ${how}${back ? " back" : ""}`, make("span", "top", lamp, make("b", "", x.name), make("span", "", amount)), pipe);
+  $("lines").append(pick(b, () => {
+    const chip = make("p", tone, make("b", "", say(x.state).slice(0, -1)));
+    return [...title(x.direction, x.name), chip, make("p", "say", x.does), x.why ? make("p", "", say(plain(x.why))) : null, ...remedy(x.fix),
+      ...(x.flow ? [x.flow.path.length > 1 ? path([[x.flow.path, "var(--clews)"]], v => usd(Math.abs(v)), true) : null, make("p", "say", (x.flow.policy ? `Up to ${usd(x.flow.musd)} in ${x.flow.year}` : `${usd(x.flow.musd)} a year stands behind it`) + (x.flow.pct_gdp != null ? `, ${x.flow.pct_gdp.toFixed(1)}% of GDP.` : ".") + " The amounts on the lines overlap, so do not add them up.")] : []),
+      x.air_pct != null ? make("p", "say", say(amount + " in the first ten years")) : null]; }));
+}
+for (const [mark, tone, word] of [["\u2713", "good", "works"], ["~", "warn", "works in part"], ["\u2715", "bad", "off"], ["\u2013", "off", "not needed"]]) { const l = make("span", "lamp " + tone); l.dataset.mark = mark; $("key").append(make("span", "", l, word)); }
+$("key").append(make("span", "", make("span", "thick"), "thicker = more money"));
+if (about("settings").length) { const g = make("button", "", "Settings to review", badge("settings")); g.id = "gear"; $("key").append(pick(g, () => [...title("Settings", "How the two are matched"), ...list(about("settings"))])); }
+
+/* lines over time, for the right side */
+function path(series, tell, zero) {
+  const W = 246, H = 84, svg = document.createElementNS(NS, "svg"), all = series.flatMap(s => s[0]), ys = all.map(p => p[1]), top = Math.max(...ys, zero ? 0 : 1), low = Math.min(...ys, zero ? 0 : 1), x0 = series[0][0][0][0], x1 = series[0][0].at(-1)[0];
+  const X = v => 3 + (v - x0) / Math.max(1, x1 - x0) * (W - 8), Y = v => 16 + (top - v) / (top - low || 1) * (H - 32);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); draw("line", {x1: 0, x2: W, y1: Y(zero ? 0 : 1), y2: Y(zero ? 0 : 1), stroke: "var(--line)"}, svg);
+  const word = draw("text", {x: W, y: 9, "text-anchor": "end", "font-size": 11, fill: "var(--soft)"}, svg);
+  for (const [v, anchor] of [[x0, "start"], [x1, "end"]]) draw("text", {x: X(v), y: H - 1, "text-anchor": anchor, "font-size": 11, fill: "var(--soft)"}, svg).textContent = v;
+  const dots = series.map(([p, color]) => { draw("path", {d: p.map(([a, b], i) => (i ? "L" : "M") + X(a).toFixed(1) + " " + Y(b).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg); return draw("circle", {r: 3, fill: color, stroke: "var(--card)"}, svg); });
+  const at = i => { series.forEach(([p], k) => { dots[k].setAttribute("cx", X(p[i][0])); dots[k].setAttribute("cy", Y(p[i][1])); }); word.textContent = `${series[0][0][i][0]}: ` + series.map(([p]) => tell(p[i][1])).join(" and "); };
+  const last = series[0][0].length - 1; at(last);
+  svg.onpointermove = e => { const b = svg.getBoundingClientRect(); at(Math.max(0, Math.min(last, Math.round((e.clientX - b.left) / b.width * last)))); }; svg.onpointerleave = () => at(last);
+  return svg;
+}
+
+/* two dots on one scale: the gap between them is what the two models do not agree on */
+const key = color => { const k = make("span", "key"); k.style.background = color; return k; }, BLUE = "var(--clews)", GREY = "var(--og)";
+const keys = () => make("p", "keys", make("span", "", key(BLUE), "The plan"), make("span", "", key(GREY), "The economy"));
+const short = w => w === "the power sector, in dollars" ? "Power sector" : w === "electricity in homes" ? "Electricity in homes" : say(w).replace(/\.$/, "");
+const place = (e, share) => { e.style.left = 100 * share + "%"; return e; }, big = v => v.toFixed(1) + "\u00D7";
+function rowOf(name, a, b, far, top) {
+  const at = v => (v - Math.min(1, a, b)) / (top - Math.min(1, a, b)), lo = Math.min(a, b), hi = Math.max(a, b), scale = make("span", "scale"), bar = place(make("em"), at(lo)); bar.style.width = 100 * (at(hi) - at(lo)) + "%";
+  const dot = (v, color) => { const d = place(make("i"), at(v)); d.style.background = color; return d; }, word = (v, side) => place(make("b", side, big(v)), at(v));
+  scale.append(place(make("u"), at(1)), bar, dot(b, GREY), dot(a, BLUE), word(lo, "l"), word(hi, "r"));
+  const e = make("button", "row" + (far ? " far" : ""), make("span", "", far ? make("span", "warn", "\u25B2 ") : null, name), scale); e.title = name; return e;
+}
+const rows = S.same_country.filter(r => !r.inside).map(r => ({...r, a: r.clews.at(-1)[1], b: r.og.at(-1)[1]})).sort((p, q) => Math.abs(Math.log(q.a / q.b)) - Math.abs(Math.log(p.a / p.b)));
+const match = make("div"); match.id = "match"; const D = $("dials"); D.append(make("h2", "", "Do the two models describe the same country?"));
+if (rows.length) {
+  const end = rows[0].clews.at(-1)[0], from = rows[0].clews[0][0], far = rows.filter(r => r.far).length, size = S.power_sector_today_musd, top = Math.max(2, ...rows.flatMap(r => [r.a, r.b]));
+  D.append(make("p", "keys", make("span", "", key(BLUE), "The plan"), make("span", "", key(GREY), "The economy"), make("span", "", far ? `${far} of ${rows.length} sectors grow very differently` : "All sectors grow about the same")));
+  if (size && size.CLEWS > 0 && size.OG > 0) {
+    const most = Math.max(size.CLEWS, size.OG), times = most / Math.min(size.CLEWS, size.OG), bar = (v, color) => { const i = make("i"); i.style.cssText = `background:${color};width:${100 * v / most}%`; return i; };
+    const b = make("button", "bars", make("span", "", "The plan: ", make("b", "", usd(size.CLEWS)), bar(size.CLEWS, BLUE)), make("span", "", "The economy: ", make("b", "", usd(size.OG)), bar(size.OG, GREY)), make("span", times > 2 ? "warn" : "good", times > 2 ? `\u25B2 ${times.toFixed(1)} times apart` : "\u2713 about the same"));
+    match.append(make("div", "", make("h3", "", `Power sector in ${from}, a year`), pick(b, () => [...title("The same country?", `The power sector in ${from}`), make("p", "say", "What all power plants and lines cost in a year, in each model. A policy looks too large or too small if the two are more than twice apart."),
+      ...list(alerts("both").filter(x => x.problem.includes("power sectors")))])));
+  } else match.style.gridTemplateColumns = "minmax(0,1fr)";
+  const box = make("div", "", make("h3", "", `How many times bigger each sector is by ${end}`)), axis = make("span", "scale"); box.append(make("div", "row axis", make("span"), axis));
+  for (let v = 1; v <= top; v += Math.ceil(top / 5)) axis.append(place(make("b", "", v === 1 ? `1\u00D7 = ${from}` : v + "\u00D7"), (v - 1) / (top - 1)));
+  for (const r of rows) box.append(pick(rowOf(short(r.what), r.a, r.b, r.far, top), () => [...title(`Size, ${from} = 1`, short(r.what)), path([[r.clews, BLUE], [r.og, GREY]], big), keys(),
+    make("p", "say", `The plan makes it ${big(r.a)} as big by ${end}, the economy ${big(r.b)}.`), make("p", "", r.far ? "Find out which one is right for this country, and correct the other. The link does not hide the gap." : "Close enough.")]));
+  match.append(box);
+  const other = alerts("both").filter(x => !/power sectors|^growth from/.test(x.problem)); if (other.length) box.append(pick(make("button", "warn", `\u25B2 ${other.length} more to review`), () => [...title("The same country?", "To review"), ...list(other)]));
+  D.append(match);
+} else {
+  const ghost = make("div"); [[1.6, 2.9], [2.2, 2.5], [1.9, 3], [2.6, 2.3]].forEach(([a, b]) => { const e = rowOf("", a, b, false, 3); e.disabled = true; e.querySelectorAll("b").forEach(x => x.remove()); e.querySelectorAll("i").forEach(x => x.style.background = "var(--line)"); ghost.append(e); });
+  match.style.gridTemplateColumns = "minmax(0,1fr)"; match.append(ghost); match.setAttribute("aria-hidden", "true");
+  const box = make("div", "", match, pick(make("button", "need", ready ? "Known after you solve the economy" : "Known after the errors are fixed"), () => stepSide(ready ? step("economy") : next))); box.id = "dark"; D.append(make("p", "", "Not known yet"), box);
+}
+showStep(next);
+</script>
+</body>
+</html>

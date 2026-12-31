@@ -30,7 +30,7 @@ export default class OGParameters {
     }
 
     static isCurrent(pageID){
-        return pageID == PAGE_ID && localStorage.getItem('osy-pageId') == 'OGParameters';
+        return pageID == PAGE_ID && sessionStorage.getItem('osy-pageId') == 'OGParameters';
     }
 
     static load(pageID){
@@ -299,6 +299,8 @@ export default class OGParameters {
         let shown;
         if (f.large){
             shown = '\u2014';
+        }else if (f.records && $.isArray(v)){
+            shown = v.length + (v.length == 1 ? ' entry' : ' entries');
         }else if ($.isArray(v)){
             let flat = Model.flatten(v);
             let head = $.map(flat.slice(0, 8), function (x) { return OGParameters.fmt(x); }).join(', ');
@@ -704,6 +706,7 @@ export default class OGParameters {
         if (f.dimension == 'by_year') return String(OGParameters.pathYear(model, path[0]));
         if (f.dimension == 'by_j') return 'j' + (path[0] + 1);
         if (f.dimension == 'by_age') return 'Position ' + (path[0] + 1);
+        if (f.dimension == 'matrix' && path.length == 1) return 'Position ' + (path[0] + 1);
         if (f.dimension == 'matrix'){
             return 'Row ' + (path[0] + 1) + ', column ' + path.slice(1).map(i => i + 1).join(', ');
         }

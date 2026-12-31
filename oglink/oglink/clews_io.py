@@ -50,17 +50,46 @@ def write_discount_rate(spec: dict, out_dir: str) -> str:
     path = os.path.join(out_dir, "DiscountRate.csv")
     with open(path, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["REGION", "VALUE", "NOTE"])
-        rate = spec["rate"]
+        base = ["BASE"] if "base" in spec else []         # the rate of the CLEWS base run
+        w.writerow(["REGION", "VALUE", *base, "NOTE"])
+        rate, was = spec["rate"], [f"{spec['base']:.6f}"] if base else []
         if isinstance(rate, list):
-            w.writerow([spec["region"], rate[0], spec["convention"] + " (period-0; path available)"])
+            w.writerow([spec["region"], rate[0], *was, spec["convention"] + " (period-0; path available)"])
         else:
-            w.writerow([spec["region"], f"{rate:.6f}", spec["convention"]])
+            w.writerow([spec["region"], f"{rate:.6f}", *was, spec["convention"]])
     return path
 
 
-_WRITERS = {"Demand": write_demand, "EmissionsPenalty": write_emissions_penalty,
-            "DiscountRate": write_discount_rate}
+def write_plant_rate(spec: dict, out_dir: str, name: str = "DiscountRateIdv") -> str:
+    """The interest rate CLEWS charges plants (Discount Rate Idv), by technology. The first row ("all") is for
+    technologies whose equipment costs nothing."""
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, f"{name}.csv")
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["REGION", "TECHNOLOGY", "VALUE", "BASE", "NOTE"])
+        for t, rate in [("all", spec["rate"]), *sorted(spec["by_supplier"].items())]:
+            w.writerow([spec["region"], t, f"{rate:.6f}", f"{spec['base'].get(t, spec['rate']):.6f}", spec["convention"]])
+    return path
+
+
+def write_demand_by_use(spec: dict, out_dir: str) -> str:
+    """Demand for every final use after the economy's response: the CLEWS base run's demand x OG's ratio.
+    DEMAND is the value to set, not a factor to apply again."""
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, "demand_by_use.csv")
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["REGION", "COMMODITY", "PARAMETER", "YEAR", "BASE_DEMAND", "RATIO", "DEMAND"])
+        for r in spec["rows"]:
+            w.writerow([spec["region"], r["use"], r["parameter"], r["year"], f"{r['base_demand']:.17g}",
+                        f"{r['ratio']:.17g}", f"{r['demand']:.17g}"])
+    return path
+
+
+_WRITERS = {"Demand": write_demand, "DemandByUse": write_demand_by_use, "EmissionsPenalty": write_emissions_penalty,
+            "DiscountRate": write_discount_rate, "DiscountRateIdv": write_plant_rate,
+            "PlantRatesForBothRuns": lambda spec, out: write_plant_rate(spec, out, "PlantRatesForBothRuns")}
 
 
 def write_all(ctx, out_dir: str) -> dict:

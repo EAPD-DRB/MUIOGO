@@ -7,7 +7,7 @@ import csv
 import glob
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .contract import ScenarioPair, UnitMap
 
@@ -19,7 +19,8 @@ class CountryConfig:
     og_repo: str                            # OG-model registry/repo key (e.g. "og-phl"); how the link
                                             # finds this country's installed OG model. The UN code is the
                                             # OG package's own (ogphl.UN_COUNTRY_CODE), not used for lookup.
-    gdp_musd: float                         # nominal GDP, base year, for %GDP conversions
+    gdp_musd: float                         # GDP in the OG start year, million USD: it says what one unit of
+                                            # OG money is worth, so CLEWS dollars can be sent across
     # NB: the energy-port concordance is NOT a country-config literal -- it is discovered per run in the
     # OG env from the country package's real PROD_DICT/CONS_DICT and exported via baseline_meta.json
     # (see og_runner._discover_concordance / framework._load_concordance), so it tracks the calibration
@@ -38,11 +39,27 @@ class CountryConfig:
     # Final-demand carrier receiving the OG activity ratio through writeback.
     # This can differ from electricity_fuel, which identifies the price-facing fuel.
     demand_commodity: str | None = None
+    # Which OG industry stands behind each CLEWS final use: {start of the commodity code: an industry name,
+    # a list of them, 'electricity in homes', 'whole economy', or 'not moved by the economy'}. The longest matching start wins; a use
+    # with no match falls on the whole economy, with a note. Industry names are the OG model's own
+    # (`python -m oglink models calibrations` lists them). See oglink/connections.py.
+    use_map: dict = field(default_factory=dict)
+    # Which OG industry does the work of CLEWS suppliers other than power plants: {start of the supplier code: an
+    # industry name or a list}. Name the suppliers at home (a coal mine); the others count as bought abroad.
+    supplier_map: dict = field(default_factory=dict)
+    # Fuel that homes burn themselves (cooking, their own cars): {start of the final use's code: the OG good that people
+    # buy it as, or a list}. A carbon price then falls on that good. Uses not named here follow ``use_map``.
+    home_fuels: dict = field(default_factory=dict)
+    # Suppliers (starts of their codes) whose cost in CLEWS is a number that steers the solution and not
+    # money anyone pays, such as a reward for keeping forest. The link counts them as free.
+    not_money: tuple = ()
     # the BUSBAR electricity commodity code -- generation output, pre-T&D (e.g. PHL uses "PHL_POW_ELE").
     # Distinct from electricity_fuel (the household/retail code): this is the LCOE denominator and the
     # commodity whose producers ARE the generation fleet. Drives the energy_price channel's 'lcoe' source
     # (the workbook-less levelized price). None -> the 'lcoe' source is unavailable for the country.
-    busbar_electricity: str | None = None
+    # A model with several grids lists them all, e.g. one code per island; the link checks that the list
+    # covers what homes use (lcoe.supply_problem) and stops when it does not.
+    busbar_electricity: str | tuple | None = None
     # the OSeMOSYS region code of the CLEWS case -- addressed by every OG->CLEWS write-back artifact
     # (EmissionsPenalty / DiscountRate / demand scaling), which MUIOGO merges back into the case's
     # inputs. "RE1" is MUIOGO's single-region convention; a differently-named or multi-region case must
@@ -53,18 +70,6 @@ class CountryConfig:
                                       # health channel scales its PM2.5 dose-response by THIS species'
                                       # reform/base emission ratio -- NOT CO2e (climate != air-pollution health)
     mindist_tpi: float = 1e-5
-    # SS aggregate-resource-constraint gate for the LIVES-SAVED (mortality-down) health reform only:
-    # apply_health_shock sets p.RC_SS to this when the target is negative; every other solve (baseline,
-    # deaths-added, energy/investment/carbon) keeps ogcore's tight 1e-8 default. The lives-saved solve
-    # leaves an intrinsic ~5e-7 Walras residual on the production good that is INVARIANT to a fresh
-    # re-solve and to a 100-10000x tighter fixed-point tolerance (verified: mindist_SS 1e-11/1e-13 both
-    # give 5.089e-7) -- a structural identity gap of the converged demographic equilibrium, not solver
-    # slop, so only the post-solve RC_SS assertion can clear it. Battery (2026-06-22) found the residual
-    # SCALES with the lives-saved target: the real emissions-derived target (-3,406) leaves |RC|~4.3e-6 on
-    # Manufacturing, which the prior 1e-6 gate (calibrated for a ~1.7e-7 residual) wrongly tripped. Set to
-    # 1e-5: clears ~4.3e-6 with headroom, still ~10x tighter than ogcore's RC_TPI=1e-4 default (COD runs
-    # RC_TPI=0.0075) and economically negligible (~1e-6 relative to sector output). Realized |RC| is logged.
-    rc_ss: float = 1e-5
     # GBD ambient-PM2.5 burden export (Deaths + YLDs by age/cause). Feeds the health channel's real
     # mortality h(s) + excess_deaths and morbidity g(s) + YLD-rate magnitude. None -> placeholders.
     gbd_burden_csv: str | None = None
@@ -156,8 +161,32 @@ PHL = CountryConfig(
     power_prefix="PHL_POW",           # all PHL power-sector technology codes in the CLEWS export
     electricity_fuel="PHL_HOU_ELE",   # household electricity commodity (its marginal = the price route A faces)
     demand_commodity="PHL_HOU_ELEF",
-    busbar_electricity="PHL_POW_ELE", # busbar generation output (pre-T&D) -- the LCOE denominator
-    gdp_musd=461_600.0,  # 2024 nominal GDP, USD millions (World Bank)
+    # what the power plants feed (pre-T&D), one per island grid since CLEWs-PHL vIS1; older versions
+    # have the single code PHL_POW_ELE
+    busbar_electricity=("PHL_POW_ELE_LUZ", "PHL_POW_ELE_VIS", "PHL_POW_ELE_MIN"),
+    # nominal GDP of the OG start year: PSA 2025, 28,009.9 billion pesos at 57.505 pesos per dollar (the
+    # figures OG-PHL's calibration uses)
+    gdp_musd=487_087.0,
+    use_map={
+        "PHL_HOU_ELEF": "electricity in homes",
+        "PHL_POW_ELE_OFFGRID_FINAL": "electricity in homes",
+        # cooking fuel and stoves, private cars and motorcycles: fuel and equipment that homes buy
+        "PHL_HOU_COOK": "Other manufacturing and mining",
+        "PHL_TRA_PKMC": "Other manufacturing and mining",
+        "PHL_TRA_PKM23": "Other manufacturing and mining",
+        "PHL_TRA": "Trade, transport and hotels",
+        "PHL_INDU": ["Electronics and machinery", "Other manufacturing and mining", "Construction"],
+        "PHL_SER": ["Trade, transport and hotels", "Business services", "Other services"],
+        "PHL_PUB_WAT": "Other services",
+        "PHL_AGR": "Agriculture",
+        "PHL_FSH": "Agriculture",
+        "CRP": "Agriculture",
+        # land for homes and towns follows the population. A rule in CLEWS (PHL_DYNAMIC_BUILT_LAND) repeats the number, so another
+        # demand would contradict it
+        "PHL_BUILT_SITE": "not moved by the economy",
+    },
+    supplier_map={"PHL_PRO_EXTR": "Other manufacturing and mining"},     # the country's own coal, gas and oil
+    home_fuels={"PHL_HOU_COOK": "Fuels", "PHL_TRA_PKMC": "Fuels", "PHL_TRA_PKM23": "Fuels"},
     units=UnitMap(clews_money_unit="MUSD", clews_energy_unit="PJ", base_year=2020,
                   notes="CLEWS monetary outputs are model MUSD; convert vs baseline ratios where possible"),
     scenario=ScenarioPair(
@@ -213,7 +242,8 @@ def config_from_dict(d: dict) -> CountryConfig:
                     deflator=float(units_d.get("deflator", 1.0)),
                     notes=units_d.get("notes", ""))
     scen_d = d.pop("scenario", {}) or {}
-    _scen_keys = {"name", "base_dir", "reform_dir", "years"}
+    _choices = {"budget_pays", "incentives", "budget_money", "carbon_money"}
+    _scen_keys = {"name", "base_dir", "reform_dir", "years", *_choices}
     if set(scen_d) - _scen_keys:
         raise ValueError(f"country entry {d.get('name')!r}: unknown scenario key(s) "
                          f"{sorted(set(scen_d) - _scen_keys)}; valid: {sorted(_scen_keys)} "
@@ -224,7 +254,8 @@ def config_from_dict(d: dict) -> CountryConfig:
         base_dir=scen_d.get("base_dir") or clews_scenario_dir("base"),
         reform_dir=scen_d.get("reform_dir") or clews_scenario_dir("reform"),
         years=tuple(range(int(y[0]), int(y[1]) + 1)) if y else (),
-        og_start_year=int(d.pop("og_start_year")))
+        og_start_year=int(d.pop("og_start_year")),
+        **{k: tuple(v) if k == "incentives" else v for k, v in scen_d.items() if k in _choices and v})
     name = d["name"]
     known = {f for f in CountryConfig.__dataclass_fields__}
     unknown = [k for k in d if k not in known]
@@ -244,6 +275,16 @@ def config_from_dict(d: dict) -> CountryConfig:
         d["parameters"] = dict(d["parameters"] or {})
     if "public_power_markers" in d:
         d["public_power_markers"] = tuple(d["public_power_markers"])
+    if "not_money" in d:
+        if isinstance(d["not_money"], str) or not all(isinstance(x, str) and x for x in d["not_money"]):
+            raise ValueError(f"country entry {name!r}: not_money must be a list of the starts of supplier codes")
+        d["not_money"] = tuple(d["not_money"])
+    if isinstance(d.get("busbar_electricity"), list):
+        d["busbar_electricity"] = tuple(d["busbar_electricity"])
+    for k, what in (("use_map", "industry"), ("supplier_map", "industry"), ("home_fuels", "good")):
+        if not isinstance(d.get(k, {}), dict):
+            raise ValueError(f"country entry {name!r}: {k} must be an object: "  # noqa: TRY004 -- a wrong file, not a wrong call
+                             f"{{start of a CLEWS code: OG {what} name, or a list of names}}")
     if "gbd_burden_csv" not in d:
         d["gbd_burden_csv"] = _resolve_gbd_csv(name, int(d.get("gbd_year", 2023)))
     d["gdp_musd"] = float(d["gdp_musd"])
@@ -263,6 +304,27 @@ def _countries_file(config_file=None):
             return cand, True
     cwd_default = os.path.join(os.getcwd(), "oglink_countries.json")
     return (cwd_default, False) if os.path.isfile(cwd_default) else (None, False)
+
+
+def _like(entry: dict, reg: dict) -> dict:
+    """An entry that starts from a country the link knows: ``{"like": "og-phl", ...only what differs...}``. Lists
+    and values replace the known country's; ``use_map`` and the other tables add to them, code by code."""
+    known = reg.get(str(entry["like"]).lower())
+    if known is None:
+        raise ValueError(f"entry is like {entry['like']!r}, which the link does not know")
+    skip = {"units", "scenario", "link_parameters", "parameters_folder"}
+    full = {k: getattr(known, k) for k in CountryConfig.__dataclass_fields__ if k not in skip}
+    full["units"] = {k: getattr(known.units, k) for k in ("clews_money_unit", "clews_energy_unit", "base_year",
+                                                          "deflator", "notes")}
+    full["scenario"] = {"name": known.scenario.name, "base_dir": known.scenario.base_dir,
+                        "reform_dir": known.scenario.reform_dir}
+    if known.scenario.years:
+        full["scenario"]["years"] = [known.scenario.years[0], known.scenario.years[-1]]
+    full["og_start_year"] = known.scenario.og_start_year
+    for k, v in entry.items():
+        if k != "like":
+            full[k] = {**full[k], **v} if isinstance(v, dict) and isinstance(full.get(k), dict) else v
+    return full
 
 
 def country_registry(config_file=None) -> dict:
@@ -306,7 +368,7 @@ def country_registry(config_file=None) -> dict:
             try:
                 if not isinstance(entry, dict):
                     raise ValueError(f"entry {entry!r} is not an object")  # noqa: TRY004 -- funneled into the ValueError handler below
-                obj = config_from_dict(entry)
+                obj = config_from_dict(_like(entry, reg) if "like" in entry else entry)
                 obj.parameters_folder = os.path.dirname(os.path.abspath(path))  # relative files in it
             except ValueError as e:
                 _bad(f"countries file {path!r}: {e}", e)
@@ -323,6 +385,27 @@ def country_registry(config_file=None) -> dict:
             _bad(f"countries file {path!r}: 'countries' must be a LIST of entries, got "
                  f"{type(entries).__name__}")
     return reg
+
+
+def as_entry(country) -> dict:
+    """The country as an entry of a countries file that gives the same country again. Who pays is part of a scenario, and the
+    CLEWS folders are part of a run, so neither is in it."""
+    skip = {"units", "scenario", "link_parameters", "parameters_folder"}
+    d = {k: getattr(country, k) for k in CountryConfig.__dataclass_fields__ if k not in skip}
+    d["units"] = {k: getattr(country.units, k) for k in ("clews_money_unit", "clews_energy_unit", "base_year", "deflator", "notes")}
+    d["og_start_year"] = int(country.scenario.og_start_year)
+    if d["gbd_burden_csv"] == _resolve_gbd_csv(country.name, country.gbd_year):
+        del d["gbd_burden_csv"]                         # the link finds its own data file again, on any computer
+    shares = d["parameters"].get("pm25_source_shares")
+    if isinstance(shares, str) and country.parameters_folder:
+        d["parameters"] = {**d["parameters"], "pm25_source_shares": os.path.abspath(os.path.join(country.parameters_folder, shares))}
+    return json.loads(json.dumps({k: v for k, v in d.items() if v is not None}))
+
+
+def with_choices(country, choices) -> CountryConfig:
+    """The country with a scenario file's money choices (scenario.py) in place of those of its countries entry."""
+    none = {"budget_pays": {}, "incentives": (), "budget_money": None, "carbon_money": None}
+    return replace(country, scenario=replace(country.scenario, **{**none, **choices}))
 
 
 def resolve_country(selector, config_file=None) -> CountryConfig:

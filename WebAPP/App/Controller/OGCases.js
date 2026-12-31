@@ -65,7 +65,7 @@ export default class OGCases {
     }
 
     static isCurrent(pageID){
-        return pageID == PAGE_ID && localStorage.getItem('osy-pageId') == 'OGCases';
+        return pageID == PAGE_ID && sessionStorage.getItem('osy-pageId') == 'OGCases';
     }
 
     // Load the backend case containers and present their configurations as cases.
@@ -257,6 +257,7 @@ export default class OGCases {
             </span></span></span></span></td></tr>
             <tr class="ogc-detail-row" data-detail="${esc(key)}" style="display:none"><td colspan="4"><div class="ogc-case-detail">
                 <div><label>Type</label>${type == 'reform' ? 'Reform' : 'User baseline'}</div><div><label>Created from</label>${esc(from)}</div>
+                <div><label>Industries</label>${c.several_industries ? 'Several industries' : 'One industry for the whole economy'}</div>
                 <div><label>Description</label>${esc(type == 'reform' ? (run.description || 'No description') : (c.description || 'No description'))}</div>
             </div></td></tr>`;
     }
@@ -330,6 +331,7 @@ export default class OGCases {
                 <label for="ogcCaseBaseline">Based on</label>
                 <select id="ogcCaseBaseline" class="ogc-select">${options}</select>
             </div>
+            ${OGCases.industryChoice()}
             <div class="ogc-formrow">
                 <label for="ogcCaseName">Name</label>
                 <input type="text" id="ogcCaseName" maxlength="64" autocomplete="off">
@@ -347,6 +349,21 @@ export default class OGCases {
         OGCases.setCreationType(type);
     }
 
+    //countries that have a model with several industries let the user choose; a
+    //reform always uses the industries of its baseline
+    static industryChoice(){
+        let record = OGCases.model.records[OGCases.workspace.country_id] || {};
+        let several = record.several_industries;
+        if (!several) return '';
+        return `<div class="ogc-formrow" id="ogcCaseIndustriesWrap">
+                <label for="ogcCaseIndustries">Industries</label>
+                <select id="ogcCaseIndustries" class="ogc-select">
+                    <option value="">One industry for the whole economy</option>
+                    <option value="several">${esc(several.industries)} industries and ${esc(several.goods)} consumer goods (needed to link with CLEWS)</option>
+                </select>
+            </div>`;
+    }
+
     static setCreationType(type){
         if (type == 'reform' && !OGCases.creationBaselines.length) return;
         let modal = $('#ogcCasesModal');
@@ -359,6 +376,7 @@ export default class OGCases {
             $(this).toggleClass('ogc-btn-main', selected).attr('aria-pressed', selected ? 'true' : 'false');
         });
         $('#ogcCaseBaseWrap').toggle(reform);
+        $('#ogcCaseIndustriesWrap').toggle(!reform);
         $('#ogcCaseName').val(modal.attr('data-' + type + '-name'));
         $('#ogcCaseDesc').attr('placeholder', reform ? 'What does this reform change?' : 'What is this baseline for?');
         $('#ogcCaseNote').html(reform
@@ -391,7 +409,10 @@ export default class OGCases {
                 $('#ogcCaseErr').html('<div class="ogc-checknote ogc-checknote-warn">A baseline with this name already exists.</div>');
                 return;
             }
-            request = Ogc.saveCase({ casename: name, country_id: countryId, description: description })
+            request = Ogc.saveCase({
+                casename: name, country_id: countryId, description: description,
+                several_industries: $('#ogcCaseIndustries').val() == 'several'
+            })
                 .then(response => {
                     OGCases.requireCreated(response, 'The baseline could not be created.');
                     createdContainer = true;

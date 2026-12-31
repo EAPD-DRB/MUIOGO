@@ -93,23 +93,145 @@ def has_inputs(csv_dir: str) -> bool:
     return all(_find(csv_dir, s) is not None for s in INPUT_STEMS)
 
 
-def has_busbar_producers(csv_dir: str, busbar: str) -> bool:
-    """Whether ``busbar`` actually appears as a produced commodity in this scenario's production export
-    -- a cheap pre-solve check that the configured busbar code identifies a real generation fleet (a
-    present-but-wrong code otherwise fails only after the multi-minute baseline solve)."""
-    path = _find(csv_dir, PROD_STEM)
-    if path is None:
+def supply_codes(busbar) -> list:
+    """The electricity-supply commodities as a list: one code, or several (e.g. one per island grid)."""
+    return [busbar] if isinstance(busbar, str) else list(busbar or ())
+
+
+def has_busbar_producers(csv_dir: str, busbar) -> bool:
+    """Whether every ``busbar`` code actually appears as a produced commodity in this scenario's
+    production export -- a cheap pre-solve check that the configured codes identify a real generation
+    fleet (a present-but-wrong code otherwise fails only after the multi-minute baseline solve)."""
+    path, codes = _find(csv_dir, PROD_STEM), supply_codes(busbar)
+    if path is None or not codes:
         return False
     try:
-        return busbar in set(pd.read_csv(path, usecols=["f"])["f"].unique())
+        return set(codes) <= set(pd.read_csv(path, usecols=["f"])["f"].unique())
     except (ValueError, KeyError):
         return False
 
 
-def _lcoe_parts(csv_dir: str, busbar: str) -> pd.DataFrame:
+# The part of household electricity that may come from outside the listed supply before the link stops.
+UNLISTED_LIMIT = 0.01
+
+
+def _flows(csv_dir: str):
+    """Whole-run totals: {commodity: {supplier: made}} and {supplier: {commodity: used}}."""
+    made = _read_long(csv_dir, PROD_STEM).groupby(["f", "t"])["v"].sum()
+    used = _read_long(csv_dir, USE_STEM).groupby(["t", "f"])["v"].sum()
+    makers, uses = {}, {}
+    for (f, t), v in made[made > 0].items():
+        makers.setdefault(f, {})[t] = float(v)
+    for (t, f), v in used[used > 0].items():
+        uses.setdefault(t, {})[f] = float(v)
+    return makers, uses
+
+
+def _where_suppliers_meet(makers: dict, uses: dict, start: str) -> list:
+    """Up the chain from ``start``, the first commodities that several suppliers feed (a power grid does)."""
+    seen, todo, meet = set(), [start], []
+    while todo:
+        c = todo.pop()
+        if c in seen or c not in makers:
+            continue
+        seen.add(c)
+        if len(makers[c]) > 1:
+            meet.append(c)
+        else:
+            todo += uses.get(next(iter(makers[c])), {})
+    return sorted(meet)
+
+
+def unlisted_supply(csv_dir: str, busbar, household: str) -> dict:
+    """The part of ``household`` electricity that does not come from the listed supply, as
+    {supplier: (part, its inputs that are not listed electricity)}; {} when the list covers it all. Follows the run's own flows upstream from the household code. A
+    supplier counts as passing electricity on only for as much as it took in, so a plant whose fuel
+    or cooling water needed a little electricity is still a plant."""
+    makers, uses = _flows(csv_dir)
+    listed, memo = set(supply_codes(busbar)), {}
+
+    def through(t, c, path):
+        """(part of supplier t's output of c that is listed electricity, its electricity inputs)."""
+        inputs = {i: v for i, v in uses.get(t, {}).items() if covered(i, path) >= 0.5}
+        taken = sum(inputs.values())
+        carried = sum(v * covered(i, path) for i, v in inputs.items())
+        return carried / max(makers[c][t], taken), inputs
+
+    def covered(c, path=()):
+        """Part of commodity c that is listed electricity passed on."""
+        if c in listed:
+            return 1.0
+        if c in memo:
+            return memo[c]
+        if c in path or c not in makers:
+            return 0.0
+        total = sum(makers[c].values())
+        value = sum(q * through(t, c, path + (c,))[0] for t, q in makers[c].items()) / total
+        if not path:
+            memo[c] = value
+        return value
+
+    out = {}
+
+    def walk(c, weight, path=()):
+        total = sum(makers[c].values())
+        for t, q in makers[c].items():
+            _, inputs = through(t, c, path + (c,))
+            w, taken = weight * q / total, sum(inputs.values())
+            passed = taken / max(q, taken)
+            if passed < 1:
+                other = [i for i in uses.get(t, {}) if i not in inputs]
+                out[t] = (out.get(t, (0.0,))[0] + w * (1 - passed), other)
+            for i, v in inputs.items():
+                if i not in listed and i not in path:
+                    walk(i, w * passed * v / taken, path + (c,))
+
+    if household in listed:
+        return {}
+    walk(household, 1.0)
+    return {t: v for t, v in sorted(out.items(), key=lambda x: -x[1][0]) if v[0] > 1e-6}
+
+
+def supply_problem(csv_dir: str, busbar, household: str | None = None) -> str | None:
+    """What is wrong with the listed electricity supply for this run, in words a user can act on, or
+    None. Without ``household`` only the names are checked."""
+    codes = supply_codes(busbar)
+    if not codes:
+        return "no electricity supply is set: give busbar_electricity the commodity code(s) the power plants feed."
+    makers, uses = _flows(csv_dir)
+    missing = [c for c in codes if c not in makers]
+    if household and household not in makers:
+        return f"the household electricity code {household!r} (electricity_fuel) is not supplied in {csv_dir}."
+    if missing:
+        text = f"busbar_electricity names {missing}, which nothing supplies in {csv_dir}."
+        if household:
+            meet = _where_suppliers_meet(makers, uses, household)
+            if meet:
+                text += f" On the way to {household}, several suppliers meet at {meet}: check whether these are the ones."
+        return text
+    if household:
+        outside = unlisted_supply(csv_dir, codes, household)
+        part = sum(v for v, _ in outside.values())
+        if part > UNLISTED_LIMIT:
+            def says(t, v, other):
+                source = sorted({m for i in other for m in _where_suppliers_meet(makers, uses, i) or [i]})
+                return f"{t} ({v:.1%}" + (f", from {' and '.join(source[:4])})" if source else ")")
+            names = "; ".join(says(t, *v) for t, v in list(outside.items())[:8])
+            return (f"{part:.1%} of {household} does not come from busbar_electricity {codes} in {csv_dir}. "
+                    f"It comes in through: {names}. If that source is electricity, add it to the list; if the "
+                    "supplier makes electricity itself, add the commodity it feeds. Otherwise the price would "
+                    "leave them out.")
+    return None
+
+
+def _lcoe_parts(csv_dir: str, busbar) -> pd.DataFrame:
     """Per-year pieces of the LCOE: plant ``own`` cost, ``inputs`` (their use at model prices),
     busbar ``gen``eration, ``lcoe``, and the ``top_input`` commodity by value. Indexed by int year,
-    years with generation only."""
+    years with generation only.
+
+    Several busbar codes are one supply: electricity that suppliers take from it to pass on (a link
+    between grids, a store) is netted out of ``gen`` and carries no input cost; their own cost counts."""
+    codes = supply_codes(busbar)
     if _find(csv_dir, PRICE_STEM) is None:
         raise FileNotFoundError(f"lcoe: no {PRICE_STEM}.csv in {csv_dir}. {PRICE_MISSING_HELP}")
     prod = _read_long(csv_dir, PROD_STEM)
@@ -118,7 +240,7 @@ def _lcoe_parts(csv_dir: str, busbar: str) -> pd.DataFrame:
     price = _read_long(csv_dir, PRICE_STEM)
 
     # generation = producers of the busbar commodity (discovered per run)
-    gen = set(prod.loc[prod.f == busbar, "t"].unique())
+    gen = set(prod.loc[prod.f.isin(codes), "t"].unique())
     if not gen:
         raise ValueError(f"lcoe_by_year: no producers of busbar {busbar!r} in {csv_dir}")
 
@@ -142,9 +264,9 @@ def _lcoe_parts(csv_dir: str, busbar: str) -> pd.DataFrame:
     consumed = consumed.loc[consumed["v"] > 0, ["r", "f", "y"]].assign(consumed=True)
     gen_prod = prod[prod.t.isin(gen)].groupby(plant_keys + ["f"], as_index=False)["v"].sum()
     gen_prod = gen_prod.merge(consumed, on=["r", "f", "y"], how="left", validate="many_to_one")
-    useful = gen_prod[(gen_prod["f"] == busbar) | gen_prod["consumed"].eq(True)]
+    useful = gen_prod[gen_prod["f"].isin(codes) | gen_prod["consumed"].eq(True)]
     total = useful.groupby(plant_keys)["v"].sum()
-    elec = useful[useful["f"] == busbar].groupby(plant_keys)["v"].sum()
+    elec = useful[useful["f"].isin(codes)].groupby(plant_keys)["v"].sum()
     fraction = (elec.reindex(total.index, fill_value=0.0)
                 .div(total.where(total > 0)).fillna(1.0)
                 .rename("elec_frac").reset_index())
@@ -154,7 +276,8 @@ def _lcoe_parts(csv_dir: str, busbar: str) -> pd.DataFrame:
     own["w"] = own["cost"] * own["elec_frac"].fillna(1.0)
     own_y = own.groupby("y")["w"].sum()
 
-    inputs = use[use.t.isin(gen)].merge(
+    passed_on = use[use.t.isin(gen) & use.f.isin(codes)].groupby("y")["v"].sum()
+    inputs = use[use.t.isin(gen) & ~use.f.isin(codes)].merge(
         fraction, on=plant_keys, how="left", validate="many_to_one")
     keys = ["r", "f", "y"]
     p = price.groupby(keys, as_index=False)["v"].mean().rename(columns={"v": "p"})
@@ -165,7 +288,7 @@ def _lcoe_parts(csv_dir: str, busbar: str) -> pd.DataFrame:
     top = inputs.groupby(["y", "f"])["w"].sum().reset_index().sort_values("w").groupby("y").tail(1)
     top_y = dict(zip(top["y"], top["f"]))
 
-    gen_out = prod[prod.f == busbar].groupby("y")["v"].sum()
+    gen_out = prod[prod.f.isin(codes)].groupby("y")["v"].sum().sub(passed_on, fill_value=0.0)
     rows = {}
     for y, g in gen_out.items():
         if g > 0:
@@ -175,14 +298,14 @@ def _lcoe_parts(csv_dir: str, busbar: str) -> pd.DataFrame:
     return pd.DataFrame.from_dict(rows, orient="index").sort_index()
 
 
-def lcoe_by_year(csv_dir: str, busbar: str) -> dict:
-    """LCOE index by int year for one scenario dir. ``busbar`` = the busbar electricity commodity
-    (generation output, pre-T&D; e.g. 'PHL_POW_ELE')."""
+def lcoe_by_year(csv_dir: str, busbar) -> dict:
+    """LCOE index by int year for one scenario dir. ``busbar`` = the busbar electricity commodity, or
+    a list of them (generation output, pre-T&D; e.g. one per island grid)."""
     parts = _lcoe_parts(csv_dir, busbar)
     return {int(y): float(v) for y, v in parts["lcoe"].items()}
 
 
-def input_price_spikes(csv_dir: str, busbar: str, *, factor: float = 5.0,
+def input_price_spikes(csv_dir: str, busbar, *, factor: float = 5.0,
                        min_share: float = 0.1) -> list:
     """Years where the plants' input cost per unit of electricity is more than ``factor`` times its
     median over the years AND is more than ``min_share`` of that year's price -- typically a
@@ -207,7 +330,7 @@ def input_price_spikes(csv_dir: str, busbar: str, *, factor: float = 5.0,
     return flagged
 
 
-def lcoe_ratio(base_dir: str, reform_dir: str, busbar: str, **kw) -> pd.Series:
+def lcoe_ratio(base_dir: str, reform_dir: str, busbar, **kw) -> pd.Series:
     """Reform/base LCOE ratio by int year over the years both scenarios share (0 base -> dropped).
     This is the object that enters OG (via signals.energy_price_ratio, kind='lcoe'); the absolute
     level is NOT exposed as a price. base_dir and reform_dir are discovered independently -> the
@@ -221,8 +344,8 @@ def lcoe_ratio(base_dir: str, reform_dir: str, busbar: str, **kw) -> pd.Series:
 
 if __name__ == "__main__":
     import sys
-    # usage: python -m oglink.lcoe <base_csv_dir> <reform_csv_dir> <busbar_commodity>
-    base_dir, reform_dir, busbar = sys.argv[1], sys.argv[2], sys.argv[3]
+    # usage: python -m oglink.lcoe <base_csv_dir> <reform_csv_dir> <busbar_commodity>[,<another>...]
+    base_dir, reform_dir, busbar = sys.argv[1], sys.argv[2], sys.argv[3].split(",")
     ratio = lcoe_ratio(base_dir, reform_dir, busbar)
     print(f"mean={ratio.mean():.4f} min={ratio.min():.4f}({int(ratio.idxmin())}) "
           f"max={ratio.max():.4f}({int(ratio.idxmax())})")

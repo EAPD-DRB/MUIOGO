@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 860" width="1600" height="860" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><rect width="1600" height="860" fill="#FFFFFF"/><text x="60" y="80" font-size="48" font-weight="700" fill="#222222" text-anchor="start">How spending on power plants reaches the economy</text>
+<text x="60" y="120" font-size="22" font-weight="400" fill="#5A5A5A" text-anchor="start">Philippines in 2035, without → with the renewables plan. This connection only.</text>
+<text x="1540" y="80" font-size="22" font-weight="400" fill="#5A5A5A" text-anchor="end">2 of 9</text>
+<text x="60" y="182" font-size="30" font-weight="700" fill="#0D7680" text-anchor="start">CLEWS</text>
+<text x="1540" y="182" font-size="30" font-weight="700" fill="#0F5499" text-anchor="end">OG-Core</text>
+<rect x="60" y="198" width="685" height="602" rx="10" fill="#DCEEEF"/><rect x="855" y="198" width="685" height="602" rx="10" fill="#DFE8F4"/>
+<text x="402" y="244" font-size="24" font-weight="400" fill="#0B5D65" text-anchor="middle">Which plants are worth building?</text>
+<text x="1198" y="244" font-size="24" font-weight="400" fill="#0C4579" text-anchor="middle">How much larger is the electricity industry?</text>
+<g transform="translate(167.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0B5D65" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></g>
+<text x="196" y="388" font-size="25" font-weight="700" fill="#0B5D65" text-anchor="middle">Power plants</text>
+<text x="196" y="448" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">+38 GW</text>
+<text x="196" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">solar</text>
+<text x="196" y="544" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">−7 GW</text>
+<text x="196" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">coal</text>
+<g transform="translate(451.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0B5D65" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.744 17.736a6 6 0 1 1-7.48-7.48"/><path d="M15 6h1v4"/><path d="m6.134 14.768.866-.5 2 3.464"/><circle cx="16" cy="8" r="6"/></g>
+<text x="480" y="388" font-size="25" font-weight="700" fill="#0B5D65" text-anchor="middle">Spending</text>
+<text x="480" y="448" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">+$3.6 bn</text>
+<text x="480" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">a year on plants and lines</text>
+<text x="480" y="544" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">−$2.4 bn</text>
+<text x="480" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">a year on imported fuel</text>
+<g transform="translate(1091.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0C4579" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></g>
+<text x="1120" y="388" font-size="25" font-weight="700" fill="#0C4579" text-anchor="middle">Electricity industry</text>
+<text x="1120" y="448" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">+13%</text>
+<text x="1120" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">capital used</text>
+<text x="1120" y="544" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">+13%</text>
+<text x="1120" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">labour used</text>
+<g transform="translate(1375.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0C4579" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></g>
+<text x="1404" y="388" font-size="25" font-weight="700" fill="#0C4579" text-anchor="middle">Whole economy</text>
+<text x="1404" y="448" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">+0.02 pts</text>
+<text x="1404" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">interest rate</text>
+<text x="1404" y="544" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">+0.4%</text>
+<text x="1404" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">capital in the country</text>
+<path d="M308 322h40" stroke="#0B5D65" stroke-width="6"/><path d="M344 309l24 13l-24 13z" fill="#0B5D65"/>
+<path d="M1232 322h40" stroke="#0C4579" stroke-width="6"/><path d="M1268 309l24 13l-24 13z" fill="#0C4579"/>
+<polygon points="626,292 946,292 976,322 946,352 626,352" fill="#0D7680" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>
+<text x="792" y="331" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="middle">Power plant spending</text>
+<polygon points="1382,628 1426,628 1426,758 174,758 174,664 150,664 196,620 242,664 218,664 218,700 1382,700" fill="#0F5499" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>
+<text x="800.0" y="738" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="middle">A higher interest rate makes new plants cost slightly more</text></svg>

@@ -81,3 +81,14 @@ test('the all-groups lifecycle chart labels each line directly', () => {
     assert.equal(option.legend, undefined);
     assert.equal(option.series[2].endLabel.formatter, 'Top 1%');
 });
+
+test('results by industry carry the names of the industries', async () => {
+    const {exploreLong} = await import('../../WebAPP/App/Model/OGResultsData.js');
+    const report = {mode: 'compare', meta: {industry_labels: ['Farming', 'Power']},
+        catalog: {Y_m: {label: 'Output by industry', kind: 'level', dims: 'industry'}}};
+    const out = exploreLong(report, {baseline: {Y: 3, Y_m: [1, 2]}, reform: {Y: 3, Y_m: [1.1, 1.8]}}, {name: 'Y_m', show: 'change'});
+    assert.equal(out.title, 'Output by industry: long run');
+    assert.deepEqual(out.table.data.map(row => row.group), ['Farming', 'Power']);
+    close(out.table.data[1].value, -10);
+    assert.equal(out.chart.xAxis.name, 'Industry');
+});

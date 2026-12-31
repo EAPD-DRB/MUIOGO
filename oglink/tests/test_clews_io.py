@@ -2,8 +2,7 @@
 renamed Demand key (driver -> og_activity) slip past the suite. These check each writer's CSV header
 and values directly, and that write_all dispatches every artifact the channels emit. Run with:
 
-    PYTHONPATH=/Users/mlafleur/Projects/oglink \
-      /Users/mlafleur/Projects/OG-PHL/.venv/bin/python -m pytest tests/test_clews_io.py
+    python -m pytest tests/test_clews_io.py
 """
 from __future__ import annotations
 

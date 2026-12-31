@@ -7,11 +7,16 @@ import pytest
 
 from oglink import air_quality as aq
 from oglink import parameters
-from oglink.pm25_shares import apply_layer, default_shares
+from oglink.pm25_shares import GROUPS, apply_layer, default_shares
 
 PHL = default_shares("Philippines")
 RULES = parameters.load_defaults()["pm25_tech_sectors"]["value"]
 YEARS = list(range(2025, 2035))
+
+
+def _share(group):
+    """A whole sector's share of the air: all its fuels together."""
+    return sum(PHL.at()[s] for s in GROUPS[group])
 
 
 def _case(path, emissions: dict):
@@ -31,18 +36,29 @@ def _run(tmp_path, base, reform, shares=PHL, rules=RULES, **kw):
                                  years=YEARS, **kw)
 
 
-def test_switching_coal_power_off_removes_exactly_its_share(tmp_path):
-    # the "switch a source off" check: no coal power in the reform -> the air loses coal power's share
+def test_switching_all_power_off_removes_exactly_its_share(tmp_path):
+    # the "switch a source off" check: no dust from power in the reform -> the air loses power's share
     res = _run(tmp_path, {"PHL_POW_PP_COAL": 10.0, "PHL_TRA_CAR_LIQ": 5.0},
                {"PHL_POW_PP_COAL": 0.0, "PHL_TRA_CAR_LIQ": 5.0})
-    assert res["air_change"] == pytest.approx(-PHL.at()["energy_coal"] / 100)
+    assert res["air_change"] == pytest.approx(-_share("energy") / 100)
+
+
+def test_another_fuel_in_the_same_sector_counts_by_the_ton(tmp_path):
+    # Philippines v36, coal phase-out: coal plants close and biomass plants run more, so power makes less dust. The table of
+    # sources and CLEWS split power into coal and the rest very differently (59% and 97% coal). With one source per fuel, a
+    # ton from biomass counted more than 20 times a ton from coal, and the air got worse while the dust fell.
+    base = {"PHL_POW_PP_COAL": lambda y: 31.0 if y == 2020 else 45.0, "PHL_POW_CHP_BIOM": lambda y: 1.0}
+    reform = {"PHL_POW_PP_COAL": lambda y: 31.0 if y == 2020 else 15.0, "PHL_POW_CHP_BIOM": lambda y: 1.0 if y == 2020 else 4.0}
+    res = _run_all(tmp_path, base, reform, shares_year=2020)
+    assert res["by_sector"]["energy_noncoal"]["emissions_change"] == pytest.approx(19 / 46 - 1)
+    assert res["air_change"] < 0
 
 
 def test_each_sector_moves_by_its_own_change_weighted_by_its_share(tmp_path):
     res = _run(tmp_path, {"PHL_POW_PP_COAL": 10.0, "PHL_TRA_CAR_LIQ": 10.0, "PHL_HOU_COOK_BIOM": 10.0},
                {"PHL_POW_PP_COAL": 5.0, "PHL_TRA_CAR_LIQ": 9.0, "PHL_HOU_COOK_BIOM": 10.0})
     w = PHL.at()
-    assert res["air_change"] == pytest.approx(-0.5 * w["energy_coal"] / 100 - 0.1 * w["road_transport"] / 100)
+    assert res["air_change"] == pytest.approx(-0.5 * _share("energy") / 100 - 0.1 * w["road_transport"] / 100)
     assert res["by_sector"]["residential_biofuel"]["emissions_change"] == 0.0
     assert res["by_sector"]["windblown_dust"]["modelled_by_clews"] is False      # not in CLEWS: unchanged
 
@@ -57,7 +73,7 @@ def test_rules_anchor_on_the_sector_code(tmp_path):
     # a fishing technology whose code contains _PRO_ is fishing, not fuel production
     res = _run(tmp_path, {"PHL_FSH_PRO_LIQ": 10.0, "PHL_PRO_EXTR_COAL": 10.0},
                {"PHL_FSH_PRO_LIQ": 10.0, "PHL_PRO_EXTR_COAL": 10.0})
-    assert res["assignment"] == {"PHL_FSH_PRO_LIQ": "other_combustion", "PHL_PRO_EXTR_COAL": "energy_coal"}
+    assert res["assignment"] == {"PHL_FSH_PRO_LIQ": "other_combustion", "PHL_PRO_EXTR_COAL": "energy"}
     assert aq.unprefixed("PHL_POW_PP_COAL") == "POW_PP_COAL" and aq.unprefixed("LNDFOR") == "LNDFOR"
 
 
@@ -86,13 +102,13 @@ def test_a_group_target_moves_all_its_sectors(tmp_path):
 
 
 def test_thinly_represented_sectors_count_as_unchanged(tmp_path):
-    # one tiny gas plant must not stand in for all non-coal power
-    base = {"PHL_POW_PP_COAL": 100.0, "PHL_POW_PP_NGCC": 0.1}
-    reform = {"PHL_POW_PP_COAL": 100.0, "PHL_POW_PP_NGCC": 0.0}
+    # one tiny boiler must not stand in for all shops and offices
+    base = {"PHL_POW_PP_COAL": 100.0, "PHL_SER_HEAT_LIQ": 0.1}
+    reform = {"PHL_POW_PP_COAL": 100.0, "PHL_SER_HEAT_LIQ": 0.0}
     res = _run(tmp_path, base, reform)
-    assert res["air_change"] == 0.0 and "energy_noncoal" in res["too_thin_in_clews"]
+    assert res["air_change"] == 0.0 and "commercial" in res["too_thin_in_clews"]
     res = _run(tmp_path / "t0", base, reform, min_clews_share_pct=0.0)            # threshold off
-    assert res["air_change"] == pytest.approx(-PHL.at()["energy_noncoal"] / 100)
+    assert res["air_change"] == pytest.approx(-PHL.at()["commercial"] / 100)
 
 
 def test_single_number_uses_clews_total(tmp_path):
@@ -122,7 +138,7 @@ def test_years_outside_the_window_do_not_count(tmp_path):
     path_b = {"PHL_POW_PP_COAL": dict.fromkeys(YEARS, 10.0)}
     path_r = {"PHL_POW_PP_COAL": {y: (5.0 if y >= 2030 else 10.0) for y in YEARS}}
     res = _run(tmp_path, path_b, path_r)
-    assert res["air_change"] == pytest.approx(0.5 * -0.5 * PHL.at()["energy_coal"] / 100)
+    assert res["air_change"] == pytest.approx(0.5 * -0.5 * _share("energy") / 100)
 
 
 # --- shares moved over time by CLEWS's baseline ---------------------------------------------------
@@ -144,14 +160,14 @@ def _run_all(tmp_path, base, reform, **kw):
 
 
 def test_a_sector_growing_in_the_baseline_takes_a_bigger_share(tmp_path):
-    # coal power's baseline emissions double from 2020: switching it off removes its GROWN share
+    # power's baseline emissions double from 2020: switching it off removes its GROWN share
     grow = {"PHL_POW_PP_COAL": lambda y: 10.0 if y < 2025 else 20.0, "PHL_TRA_CAR_LIQ": lambda y: 5.0}
     off = {"PHL_POW_PP_COAL": lambda y: 0.0, "PHL_TRA_CAR_LIQ": lambda y: 5.0}
     res = _run_all(tmp_path, grow, off, shares_year=2020)
-    w = PHL.at()["energy_coal"]
+    w = _share("energy")
     grown = 2 * w / (100 + w)                        # its contribution doubles; the total grows with it
     assert res["air_change"] == pytest.approx(-grown)
-    assert res["by_sector"]["energy_coal"]["share_pct"] == pytest.approx(100 * grown)
+    assert sum(res["by_sector"][s]["share_pct"] for s in GROUPS["energy"]) == pytest.approx(100 * grown)
     assert res["shares_anchor_year"] == 2020 and res["shares_follow_clews"] is True
 
 
@@ -159,7 +175,7 @@ def test_fixed_shares_when_switched_off(tmp_path):
     grow = {"PHL_POW_PP_COAL": lambda y: 10.0 if y < 2025 else 20.0}
     off = {"PHL_POW_PP_COAL": lambda y: 0.0}
     res = _run_all(tmp_path, grow, off, shares_year=2020, follow_clews=False)
-    assert res["air_change"] == pytest.approx(-PHL.at()["energy_coal"] / 100)
+    assert res["air_change"] == pytest.approx(-_share("energy") / 100)
 
 
 def test_nearest_clews_year_is_the_anchor(tmp_path):
@@ -170,7 +186,7 @@ def test_nearest_clews_year_is_the_anchor(tmp_path):
 def test_a_sector_with_no_emissions_in_the_anchor_year_is_held(tmp_path):
     late = {"PHL_POW_PP_COAL": lambda y: 0.0 if y < 2025 else 10.0, "PHL_TRA_CAR_LIQ": lambda y: 10.0}
     res = _run_all(tmp_path, late, late, shares_year=2020)
-    assert res["held_constant_no_anchor_emissions"] == ["energy_coal"]
+    assert res["held_constant_no_anchor_emissions"] == ["energy_coal", "energy_noncoal"]
     assert res["by_sector"]["energy_coal"]["share_pct"] == pytest.approx(PHL.at()["energy_coal"], rel=0.05)
 
 
@@ -181,7 +197,7 @@ def test_large_baseline_moves_are_flagged(tmp_path):
 
 
 def test_a_user_path_through_time_is_used_as_given(tmp_path):
-    path = apply_layer(PHL, {"energy_coal": {"2025": 5.0, "2034": 5.0}}, "run", "test")
+    path = apply_layer(PHL, {"energy": {"2025": 5.0, "2034": 5.0}}, "run", "test")
     grow = {"PHL_POW_PP_COAL": lambda y: 10.0 if y < 2025 else 20.0}
     off = {"PHL_POW_PP_COAL": lambda y: 0.0}
     res = aq.air_quality_change(_case_all(tmp_path / "b", grow), _case_all(tmp_path / "r", off), path, RULES,

@@ -1,8 +1,7 @@
 """Transform-level tests: exercise every channel's math on array fixtures (no ogcore, no
-solve) and the real CLEWS readers against actual files. Run with the OG-PHL venv:
+solve) and the real CLEWS readers against actual files. Run with:
 
-    PYTHONPATH=/Users/mlafleur/Projects/oglink \
-      /Users/mlafleur/Projects/OG-PHL/.venv/bin/python tests/test_channels.py
+    python -m pytest tests/test_channels.py
 """
 from __future__ import annotations
 
@@ -25,13 +24,14 @@ TS = T + S
 I_E, M_E = 1, 1
 CONCORDANCE = Concordance(energy_industry_index=M_E, energy_good_index=I_E)
 HAVE_CLEWS = os.path.isdir(PHL.scenario.base_dir) and os.path.isdir(PHL.scenario.reform_dir)
-_MUIOGO_RUN = "/Users/mlafleur/Projects/MUIOGO/WebAPP/DataStorage/CLEWs Demo/res/REF"
-_GBD_HIV_CSV = ("/Users/mlafleur/Projects/CostOfDisease/source/JDE/hiv-data/"
-                "IHME-GBD_2023_DATA-ddf37f70-1/IHME-GBD_2023_DATA-ddf37f70-1.csv")
+# Two tests read files that are not in the repository. Name them here to run those tests.
+_MUIOGO_RUN = os.environ.get("OGLINK_TEST_MUIOGO_RUN", "")       # a run folder of a solved CLEWS case
+_GBD_HIV_CSV = os.environ.get("OGLINK_TEST_GBD_HIV_CSV", "")     # a GBD export: HIV/AIDS, South Africa, 2023
 
 
 def _params():
-    io = np.full((I, M), 0.25)
+    io = np.full((I, M), 1.0 / M)                       # each good's row sums to one
+    io[I_E] = (1 - 0.107) / (M - 1)
     io[I_E, M_E] = 0.107
     return types.SimpleNamespace(
         T=T, J=J, M=M, I=I, baseline=False,
@@ -313,7 +313,6 @@ def test_health_reads_clews():
     assert "emissions_change" in prov
     shock = ctx.extras.get("health_shock")                        # disease_pop spec for the runtime
     assert shock is not None and "excess_deaths" in shock and len(shock["profile"]) == 100
-    assert shock["rc_ss"] == PHL.rc_ss                            # scoped SS tolerance routed to the reform
     assert shock["excess_deaths"] < 0                             # PHL reform is cleaner -> lives saved (negative)
     assert not np.allclose(np.asarray(ctx.og_reform.e), e0)       # morbidity productivity path moved
 
@@ -342,7 +341,7 @@ def test_health_skips_when_no_gbd_data(monkeypatch):
     ctx = ExperimentContext(country=c, concordance=CONCORDANCE, og_reform=_params(), base_tpi=_tpi(1.0))
     e0 = np.asarray(ctx.og_reform.e).copy()
     rec = channels.health(ctx)                                # enable_mortality defaults True; no explicit target
-    assert rec.get("skipped") is True and "GBD" in rec.get("reason", "")   # skipped, not ValueError
+    assert rec.get("skipped") is True and "air pollution" in rec.get("reason", "")   # skipped, not ValueError
     assert ctx.extras.get("health_shock") is None             # no mortality shock staged
     assert np.allclose(np.asarray(ctx.og_reform.e), e0)       # morbidity path left untouched
 
@@ -814,7 +813,7 @@ def test_Z_is_mutable_in_override_diff():
     from oglink import serde
     assert "Z" in serde.MUTABLE_PARAM_KEYS
     p = _params()
-    base = {k: np.array(getattr(p, k), dtype=float) for k in serde.MUTABLE_PARAM_KEYS}
+    base = {k: np.array(getattr(p, k), dtype=float) for k in serde.MUTABLE_PARAM_KEYS if hasattr(p, k)}
     assert "Z" not in serde.diff_against_baseline(p, base)        # unchanged -> not in the diff
     p.Z = np.asarray(p.Z, dtype=float) * 0.9                      # a channel lowers TFP
     assert "Z" in serde.diff_against_baseline(p, base)            # now carried across the boundary
@@ -841,6 +840,16 @@ def test_energy_full_composes_costpush_and_wedge():
     share = float(np.asarray(ctx.og_reform.io_matrix)[I_E, M_E])
     assert abs((1 + tau[0, I_E]) - (1 + share * 0.20) * (1 + base_tau[0, I_E])) < 1e-9   # final wedge
     assert all(np.allclose(tau[:, i], base_tau[:, i]) for i in range(I) if i != I_E)     # only energy good
+
+
+def test_energy_share_does_not_depend_on_goods_units():
+    # OG-PHL and OG-ETH scale every io_matrix row by one constant ("goods units"), so a row no longer
+    # sums to one. The share of the good that is electricity must not change with that constant.
+    ctx = _ctx()
+    before = experiments._energy_share(ctx)
+    ctx.og_reform.io_matrix = np.asarray(ctx.og_reform.io_matrix) * 0.258729
+    assert abs(before - 0.107) < 1e-12
+    assert abs(experiments._energy_share(ctx) - before) < 1e-12
 
 
 def _ctx_at(mi, gi):

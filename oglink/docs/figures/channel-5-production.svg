@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 860" width="1600" height="860" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><rect width="1600" height="860" fill="#FFFFFF"/><text x="60" y="80" font-size="48" font-weight="700" fill="#222222" text-anchor="start">How production changes the plan</text>
+<text x="60" y="120" font-size="22" font-weight="400" fill="#5A5A5A" text-anchor="start">Philippines in 2050, company tax cut from 25% to 20%. This connection only.</text>
+<text x="1540" y="80" font-size="22" font-weight="400" fill="#5A5A5A" text-anchor="end">5 of 9</text>
+<text x="60" y="182" font-size="30" font-weight="700" fill="#0F5499" text-anchor="start">OG-Core</text>
+<text x="1540" y="182" font-size="30" font-weight="700" fill="#0D7680" text-anchor="end">CLEWS</text>
+<rect x="60" y="198" width="685" height="602" rx="10" fill="#DFE8F4"/><rect x="855" y="198" width="685" height="602" rx="10" fill="#DCEEEF"/>
+<text x="402" y="244" font-size="24" font-weight="400" fill="#0C4579" text-anchor="middle">How much does each industry produce?</text>
+<text x="1198" y="244" font-size="24" font-weight="400" fill="#0B5D65" text-anchor="middle">What must be supplied, and how?</text>
+<g transform="translate(167.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0C4579" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></g>
+<text x="196" y="388" font-size="25" font-weight="700" fill="#0C4579" text-anchor="middle">Firms</text>
+<text x="196" y="448" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">25 → 20%</text>
+<text x="196" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">tax on profits</text>
+<text x="196" y="544" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">+1.2%</text>
+<text x="196" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">capital they use</text>
+<g transform="translate(451.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0C4579" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16h.01"/><path d="M16 16h.01"/><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M8 16h.01"/></g>
+<text x="480" y="388" font-size="25" font-weight="700" fill="#0C4579" text-anchor="middle">Industry output</text>
+<text x="480" y="448" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">+0.9%</text>
+<text x="480" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">manufacturing</text>
+<text x="480" y="544" font-size="44" font-weight="700" fill="#0C4579" text-anchor="middle">+0.6%</text>
+<text x="480" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">farming, transport</text>
+<g transform="translate(1091.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0B5D65" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22 16 8"/><path d="M3.47 12.53 5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53 9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53 13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M20 2h2v2a4 4 0 0 1-4 4h-2V6a4 4 0 0 1 4-4Z"/><path d="M11.47 17.47 13 19l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L5 19l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z"/><path d="M15.47 13.47 17 15l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L9 15l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z"/><path d="M19.47 9.47 21 11l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L13 11l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z"/></g>
+<text x="1120" y="388" font-size="25" font-weight="700" fill="#0B5D65" text-anchor="middle">What is needed</text>
+<text x="1120" y="448" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">+1.3 TWh</text>
+<text x="1120" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">electricity</text>
+<text x="1120" y="544" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">+0.9%</text>
+<text x="1120" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">water for irrigation</text>
+<g transform="translate(1375.0 293.0) scale(2.4166666666666665)" fill="none" stroke="#0B5D65" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.744 17.736a6 6 0 1 1-7.48-7.48"/><path d="M15 6h1v4"/><path d="m6.134 14.768.866-.5 2 3.464"/><circle cx="16" cy="8" r="6"/></g>
+<text x="1404" y="388" font-size="25" font-weight="700" fill="#0B5D65" text-anchor="middle">The plan</text>
+<text x="1404" y="448" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">+$0.5 bn</text>
+<text x="1404" y="480" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">a year in total cost</text>
+<text x="1404" y="544" font-size="44" font-weight="700" fill="#0B5D65" text-anchor="middle">+0.9%</text>
+<text x="1404" y="576" font-size="22" font-weight="400" fill="#222222" text-anchor="middle">imported oil</text>
+<path d="M308 322h40" stroke="#0C4579" stroke-width="6"/><path d="M344 309l24 13l-24 13z" fill="#0C4579"/>
+<path d="M1232 322h40" stroke="#0B5D65" stroke-width="6"/><path d="M1268 309l24 13l-24 13z" fill="#0B5D65"/>
+<polygon points="626,292 946,292 976,322 946,352 626,352" fill="#0F5499" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>
+<text x="792" y="331" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="middle">Production</text>
+<polygon points="1382,628 1426,628 1426,758 174,758 174,664 150,664 196,620 242,664 218,664 218,700 1382,700" fill="#0D7680" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>
+<text x="800.0" y="738" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="middle">More power plants are built, so the electricity industry grows</text></svg>

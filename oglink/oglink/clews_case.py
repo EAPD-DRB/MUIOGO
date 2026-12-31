@@ -84,6 +84,31 @@ def read_effective_sad(case_dir, caserun, comm_code):
                              registry="osy-comm", code_key="Comm", id_key="CommId")
 
 
+def read_effective_demand(case_dir, caserun, comm_code, parameter):
+    """The caserun's demand by year; ``parameter`` is OSeMOSYS's name (Specified or Accumulated)."""
+    return _effective_values(case_dir, caserun, comm_code, dimension="RYC",
+                             parameter={"SpecifiedAnnualDemand": "SAD", "AccumulatedAnnualDemand": "AAD"}[parameter],
+                             registry="osy-comm", code_key="Comm", id_key="CommId")
+
+
+def set_by_scenarios(case_dir, scenarios, dimension, parameter) -> dict:
+    """{technology code: value} for the values these scenarios set, the last one winning, of a parameter with one value
+    for all years. One value for the region has the code "value"."""
+    codes = {r["TechId"]: r["Tech"] for r in read_json(Path(case_dir) / "genData.json").get("osy-tech", [])}
+    tables = read_json(Path(case_dir) / f"{dimension}.json").get(parameter, {})
+    return {codes.get(k, k): float(v) for s in scenarios for row in tables.get(s, []) for k, v in row.items() if v is not None}
+
+
+def read_rates(case_dir, caserun) -> dict:
+    """{technology code: Discount Rate Idv} of a caserun, and its Discount Rate under the code None."""
+    defaults = {p["id"]: float(p["default"]) for g in ("R", "RT") for p in read_json(Path(case_dir).parent / "Parameters.json")[g]}
+    order = read_active_scenario_order(case_dir, caserun)
+    techs = [r["Tech"] for r in read_json(Path(case_dir) / "genData.json").get("osy-tech", [])]
+    out = {**dict.fromkeys(techs, defaults["DRI"]), **set_by_scenarios(case_dir, order, "RT", "DRI")}
+    out[None] = set_by_scenarios(case_dir, order, "R", "DR").get("value", defaults["DR"])
+    return out
+
+
 def read_effective_penalty(case_dir, caserun, emission_code):
     return _effective_values(case_dir, caserun, emission_code, dimension="RYE", parameter="EP",
                              registry="osy-emis", code_key="Emis", id_key="EmisId")

@@ -47,7 +47,7 @@ package = false
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-include = ["API/**/*.py", "tests/**/*.py"]
+include = ["API/**/*.py", "tests/**/*.py", "oglink/**/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
@@ -74,6 +74,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 "API/Classes/Case/DataFileClass.py" = ["F821"]
+"oglink/**" = ["E702", "E731"]   # short statements on one line, and named lambdas
 
 # ---------------------------------------------------------------------------
 # pytest

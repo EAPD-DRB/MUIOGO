@@ -43,7 +43,7 @@ export class Routes {
             return $.get(path).then(function (html) {
                 if (version != viewVersion) return;
                 $('.osy-content').html(html);
-                localStorage.setItem('osy-pageId', pageId);
+                sessionStorage.setItem('osy-pageId', pageId);       // this tab's own: another tab may show another page
                 if (onLoad) return onLoad();
             }).catch(error => viewFailed(version, error));
         }
@@ -120,9 +120,23 @@ export class Routes {
                 .then(Home => {
                     loadView(version, 'App/View/Home.html', 'Home', () => Home.default.onLoad());
                 }).catch(error => viewFailed(version, error));
+            }else if (selected == 'link'){
+                loadLink(version);
             }else{
                 loadView(version, 'App/View/ModelPick.html', 'ModelPick');
             }
+        });
+
+        function loadLink(version){
+            import('../App/Controller/OGLink.js')
+            .then(OGLink => {
+                loadView(version, 'App/View/OGLink.html', 'OGLink', () => OGLink.default.onLoad());
+            }).catch(error => viewFailed(version, error));
+        }
+
+        crossroads.addRoute('/OGLink', function() {
+            enterModel('link');
+            loadLink(beginView());
         });
 
         crossroads.addRoute('/Config', function() {
@@ -194,7 +208,7 @@ export class Routes {
         crossroads.addRoute('/OGRuns', function() {
             if (!requireWorkspace()) return;
             enterWorkspace();
-            let sourcePage = localStorage.getItem('osy-pageId');
+            let sourcePage = sessionStorage.getItem('osy-pageId');
             let version = beginView();
             import('../App/Controller/OGRuns.js')
             .then(OGRuns => {

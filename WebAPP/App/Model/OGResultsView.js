@@ -348,7 +348,7 @@ export function lifecycleChart(ages, lines, unit, description){
 
 // Change by lifetime-income group: vertical bars in group order. ``neutral``
 // draws levels (single run) in one colour, since sign colours would read as change.
-export function groupBars(labels, changes, unit, description, neutral = false){
+export function groupBars(labels, changes, unit, description, neutral = false, axis = 'Lifetime income group'){
     const text = value => neutral ? formatValue(value, unit) : formatChange(value, unit);
     return Object.assign(base(description), {
         grid: {left: 8, right: 12, top: 26, bottom: 8, containLabel: true},
@@ -357,8 +357,8 @@ export function groupBars(labels, changes, unit, description, neutral = false){
             const flag = item.negative_baseline ? '<br><span style="color:#f3b27a">Negative baseline: difference shown</span>' : '';
             return `<b>${labels[p.dataIndex]}</b><br>${neutral ? formatValue(item.change, unit) : formatChange(item.change, item.change_unit || unit)}${flag}`;
         }}),
-        xAxis: {type: 'category', data: labels, axisTick: {show: false}, axisLabel: {color: COLORS.text, fontSize: 11, interval: 0},
-            name: 'Lifetime income group', nameLocation: 'middle', nameGap: 28, nameTextStyle: {color: COLORS.axis}},
+        xAxis: {type: 'category', data: labels, axisTick: {show: false}, axisLabel: {color: COLORS.text, fontSize: 11, interval: 0, width: 90, overflow: 'break'},
+            name: axis, nameLocation: 'middle', nameGap: 28, nameTextStyle: {color: COLORS.axis}},
         yAxis: {type: 'value', axisLabel: {color: COLORS.axis, formatter: v => formatAxis(v) + unitSuffix(unit)},
             splitLine: {lineStyle: {color: COLORS.grid}}},
         series: [{

@@ -47,6 +47,19 @@ test('saving an edit preserves stored uneditable and unknown values without muta
     assert.equal(params.frisch, 1.5);
 });
 
+test('a setting made of records is shown, kept, and never blocks the others', () => {
+    const rules = [{ year: 2025, rate: [0.1, 0.2] }, { year: 2026, rate: [0.3, 0.4] }];
+    const own = { pension_regimes: [{ year: 2025, rate: [0.9] }] };
+    const model = new Model({ ...schema, pension_regimes: { shape: 'other', default: rules } }, own, { run_type: 'reform' }, {});
+    assert.equal(model.editable('pension_regimes'), false);
+    assert.equal(model.isChanged('pension_regimes'), true);
+    model.cur.frisch = 1.5;
+    assert.deepEqual(model.changedNames(), ['frisch']);
+    assert.deepEqual(model.savePayload(), { ...own, frisch: 1.5 });
+    const same = new Model({ ...schema, pension_regimes: { shape: 'other', default: rules } }, {}, { run_type: 'reform' }, {});
+    assert.equal(same.isChanged('pension_regimes'), false);
+});
+
 test('reset removes editable overrides and does not materialize defaults or baseline inheritance', () => {
     for (const run_type of ['baseline', 'reform']) {
         const model = new Model(schema, { S: 60, frisch: 1.5 }, { run_type }, { frisch: 2, unknown: 7 });

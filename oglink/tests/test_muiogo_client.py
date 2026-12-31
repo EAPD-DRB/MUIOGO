@@ -4,7 +4,7 @@ import urllib.error
 
 import pytest
 
-from oglink.muiogo_client import apply_via_muiogo
+from oglink.muiogo_client import NoSolution, apply_via_muiogo
 
 
 class Response:
@@ -48,6 +48,15 @@ def test_http_failure_keeps_structured_or_raw_reason(monkeypatch, body, detail):
         raise urllib.error.HTTPError('http://localhost', 422, 'blocked', {}, io.BytesIO(raw))
     monkeypatch.setattr('urllib.request.urlopen', urlopen)
     with pytest.raises(RuntimeError, match=detail):
+        apply_via_muiogo({}, 'REF', base_url='http://localhost')
+
+
+def test_a_problem_without_a_solution_has_its_own_error(monkeypatch):
+    raw = json.dumps({'message': "This case has no solution: its demands and its limits cannot all be met."}).encode()
+    def urlopen(*args, **kwargs):
+        raise urllib.error.HTTPError('http://localhost', 422, 'no', {}, io.BytesIO(raw))
+    monkeypatch.setattr('urllib.request.urlopen', urlopen)
+    with pytest.raises(NoSolution, match='has no solution'):
         apply_via_muiogo({}, 'REF', base_url='http://localhost')
 
 

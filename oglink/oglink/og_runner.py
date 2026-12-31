@@ -28,7 +28,7 @@ import sys
 
 import numpy as np
 
-from . import health_pop, serde
+from . import health_pop, og_changes, serde
 from ._demog import baseline_pop
 from .progress import solve_progress
 
@@ -111,6 +111,17 @@ def _read_solution(output_base, ss):
     return safe_read_pickle(os.path.join(output_base, *sub))
 
 
+def _with_debt_rule(sol, p):
+    """Adds ``debt_rule``: what the rule that brings public debt back to its target adds to public services
+    (or cuts, if negative), as a share of GDP. OG-Core sets services to ``alpha_G`` of GDP until year ``tG1``
+    and moves them each year after it. A model that holds spending or the budget fixed has no such number."""
+    y = np.ravel(np.asarray(sol.get("Y", ()), dtype=float))
+    if y.size < 2 or "G" not in sol or getattr(p, "budget_balance", False) or getattr(p, "baseline_spending", False):
+        return sol
+    value = np.ravel(np.asarray(sol["G"], dtype=float))[:y.size] * np.broadcast_to(np.ravel(np.asarray(sol.get("p_g", 1.0), dtype=float))[:y.size], y.shape)
+    return dict(sol, debt_rule=value / y - np.broadcast_to(np.ravel(np.asarray(p.alpha_G, dtype=float))[:y.size], y.shape))
+
+
 def _package_un_code(og_package):
     """The country package's own UN code (``<pkg>.UN_COUNTRY_CODE``)."""
     pkg = importlib.import_module(og_package)
@@ -164,6 +175,8 @@ def _saved_reform_base(a, output_base, baseline_dir):
     ``load-baseline`` wrote (None -> the mortality shock skips)."""
     import copy
     r = copy.deepcopy(_load_saved_baseline(a.baseline_run))
+    if getattr(a, "og_changes", None):            # the user's own reform first; the link's changes go on top
+        og_changes.put(r, serde.read_overrides_text(a.og_changes))
     r.baseline = False
     r.baseline_dir = baseline_dir
     r.output_base = output_base
@@ -280,14 +293,6 @@ def _solve(p, num_workers, ss, show_progress, label):
                 solve_progress(getattr(p, "mindist_TPI", 1e-5), label, enabled=show_progress):
             runner(p, time_path=True, client=client)
     out = _read_solution(p.output_base, ss)
-    if float(getattr(p, "RC_SS", 1e-8)) > 1e-8:
-        with contextlib.suppress(Exception):
-            from ogcore.utils import safe_read_pickle
-            ss_vars = safe_read_pickle(os.path.join(p.output_base, "SS", "SS_vars.pkl"))
-            rc = ss_vars.get("resource_constraint_error") if isinstance(ss_vars, dict) else None
-            if rc is not None:
-                print(f"[og_runner] {label}: RC_SS gate loosened to {float(p.RC_SS):.0e}; realized SS "
-                      f"max|RC|={np.max(np.abs(np.atleast_1d(rc))):.2e}", file=sys.stderr)
     return out
 
 
@@ -301,6 +306,12 @@ _GAMMA_DISPERSION_THRESHOLD = 0.05
 # e.g. capital_intensity on PHL M=8 pushes electricity gamma 0.78->0.88, which cold-diverges to NaN). Such
 # a reform is solved by continuation from the (already-solved) baseline SS instead.
 _REFORM_GAMMA_CONT_THRESHOLD = 0.02
+
+
+def _long_run(table):
+    """One value per industry, the long-run one: a newer OG-Core holds the capital shares by year."""
+    a = np.asarray(table, dtype=float)
+    return a[-1].ravel() if a.ndim == 2 else a.ravel()
 
 
 def _validate_ss(out_dir):
@@ -336,9 +347,7 @@ def _continuation_baseline(og_package, params_resource, calibration, num_workers
     from ogcore import TPI
     from ogcore.execute import runner
 
-    gamma_target = np.asarray(p_final.gamma, dtype=float).ravel()
-    Z_arr = np.asarray(p_final.Z, dtype=float)
-    Z_target = Z_arr[-1].ravel() if Z_arr.ndim == 2 else Z_arr.ravel()
+    gamma_target, Z_target = _long_run(p_final.gamma), _long_run(p_final.Z)
     M = int(p_final.M)
     anchor_gamma = np.full(M, float(gamma_target.mean()))      # flat share -> p_m=1 holds -> cold-solvable
     anchor_Z = np.ones(M)
@@ -350,7 +359,7 @@ def _continuation_baseline(og_package, params_resource, calibration, num_workers
         _load_calibration(p, og_package, params_resource, calibration)
         if p_final._demog_spec is not None:                    # fetched demographics (else the JSON's stand)
             p.update_specifications(p_final._demog_spec)       # reused, no re-fetch per step
-        p.update_specifications({"gamma": list(gamma), "Z": [list(Z)]})
+        p.update_specifications({"gamma": np.asarray(gamma).tolist(), "Z": np.atleast_2d(Z).tolist()})
         return p
 
     work = os.path.join(out_dir, "_continuation")
@@ -394,7 +403,7 @@ def _continuation_baseline(og_package, params_resource, calibration, num_workers
     os.makedirs(os.path.join(out_dir, "SS"), exist_ok=True)
     shutil.copyfile(os.path.join(good_dir, "SS", "SS_vars.pkl"),
                     os.path.join(out_dir, "SS", "SS_vars.pkl"))
-    p_base = build_step(gamma_target, Z_target, True, out_dir)
+    p_base = build_step(p_final.gamma, p_final.Z, True, out_dir)      # the full paths, where they vary by year
     with open(os.path.join(out_dir, "model_params.pkl"), "wb") as f:
         cloudpickle.dump(p_base, f)
     if ss:
@@ -424,8 +433,7 @@ def _continuation_reform(a, gamma_base, overrides, demog_spec, ss, show_progress
     from ogcore.execute import runner
     from ogcore.parameters import Specifications
 
-    gamma_base = np.asarray(gamma_base, dtype=float).ravel()
-    gamma_reform = np.asarray(overrides["gamma"], dtype=float).ravel()
+    gamma_base, gamma_reform = np.asarray(gamma_base, dtype=float), np.asarray(overrides["gamma"], dtype=float)
 
     def build_step(gamma, output_base, baseline_dir):
         if a.baseline_run:                               # the saved baseline's own model
@@ -496,7 +504,7 @@ def _solve_baseline(og_package, params_resource, og_start_year, num_workers, out
     it is solved by continuation; a cold solve that fails validation also falls back to continuation. If
     the continuation stalls it raises (fail loud, never ship a wrong equilibrium). Returns (p, solution)."""
     p = _build_baseline_specs(og_package, params_resource, og_start_year, num_workers, out_dir, calibration)
-    gamma = np.asarray(p.gamma, dtype=float).ravel()
+    gamma = _long_run(p.gamma)
     dispersion = float(gamma.max() - gamma.min()) if gamma.size else 0.0
     if int(p.M) <= 1 or dispersion <= _GAMMA_DISPERSION_THRESHOLD:
         sol = _solve(p, num_workers, ss, show_progress, "baseline")
@@ -510,8 +518,8 @@ def _solve_baseline(og_package, params_resource, og_start_year, num_workers, out
 
 
 def _apply_health(p, health):
-    """Port of Runtime.apply_health_shock: the signed-target disease_pop re-solve, RC_SS loosened ONLY
-    for the lives-saved (excess_deaths<0) direction. Runs here because it needs a real Specifications +
+    """Lower (or raise) mortality so that the channel's number of deaths is avoided (or added), and rebuild
+    the population from the baseline's own. Runs here because it needs a real Specifications and
     ogcore.demographics."""
     if getattr(p, "constant_demographics", False):
         raise ValueError("health shock: the baseline uses OG-Core's constant-demographics mode, where the "
@@ -530,16 +538,11 @@ def _apply_health(p, health):
     if not un:   # _build_baseline_specs always sets it; a bare Specifications must not silently get PHL's
         raise ValueError("health shock: Specifications lacks _un_code (the country's UN code); build the "
                          "baseline via _build_baseline_specs so demographics know which country this is.")
-    if target < 0:
-        p.RC_SS = float(health.get("rc_ss", 1e-6))
-    # Apply the CLEAN mortality marginal, not the raw shocked population. disease_pop's omega comes
-    # from a different construction than the baseline's (infer_pop from a single seed row vs observed
-    # multi-year UN population), and its own docstring warns the construction mismatch is ~1000x the
-    # mortality signal (measured here: 4.3e-05 vs 7.9e-09 on omega_SS -- 5,500x). Updating the reform
-    # with the shocked pop_dict directly therefore compares two differently-built populations, and the
-    # macro "health effect" is dominated by the artifact (a -46-deaths shock read as +0.21% GDP).
-    # The documented cure: shocked minus zero-shock under the SAME window/seed/inference, added onto
-    # the baseline's own arrays -- only the mortality signal crosses over.
+    # Only the change in mortality crosses over, never disease_pop's population: that one is built in
+    # another way than the baseline's (from one year of people instead of several observed years), and the
+    # difference between the two constructions is about 5,500 times the mortality signal. Two calls that
+    # differ in the death rates alone give the change; health_pop.shocked_population applies it to the
+    # baseline's own people.
     shape = health.get("shape")             # the channel's year-by-year path (None -> the linear ramp)
     reference = health.get("reference_year")
     zero_dict, _ = health_pop.disease_pop(p, aux, 0.0, profile, phase_years=ny, un_country_code=un,
@@ -548,25 +551,11 @@ def _apply_health(p, health):
                                              shape=shape, reference=reference)
     print(f"[og_runner] disease_pop: excess_deaths target {target:+,.0f} -> shock_scale {scale:+.5g}",
           file=sys.stderr)
-    marginal = {}
-    for k, v in pop_dict.items():
-        s, z = np.asarray(v, dtype=float), np.asarray(zero_dict[k], dtype=float)
-        cur = np.asarray(getattr(p, k), dtype=float)
-        if s.shape != z.shape or s.shape != cur.shape:
-            raise ValueError(f"health marginal: shape mismatch on '{k}' (shocked {s.shape}, "
-                             f"zero {z.shape}, baseline {cur.shape}); constructions must align.")
-        out = cur + (s - z)
-        if k.startswith("rho"):    # mortality: the ~1e-9 marginal must not push a rate below zero.
-            # imm_rates are deliberately NOT clipped: the Philippines is a net-emigration country and
-            # 42% of its imm_rates cells are legitimately negative -- clipping them at zero added
-            # phantom population and broke the numeraire industry's resource balance by 8e-3.
-            out = np.maximum(out, 0.0)
-        marginal[k] = out if out.ndim else float(out)
     # Write by DIRECT assignment, as every other channel does. update_specifications would re-run
     # parameter validation, which a baseline loaded from a saved run cannot do (its validation state does
     # not survive saving). Nothing is lost: outside constant-demographics mode (refused above) OG-Core
     # derives no parameter from the population, and disease_pop returns the full, consistent set.
-    for k, v in marginal.items():
+    for k, v in health_pop.shocked_population(p, pop_dict, zero_dict).items():
         setattr(p, k, v)
     p.__dict__.pop("_e_long_cache", None)
     return p
@@ -614,7 +603,7 @@ def export_baseline(a):
     p, sol = _solve_baseline(a.og_package, a.params_resource, a.og_start_year,
                              a.num_workers, a.out_dir, a.calibration, a.ss, not a.no_progress)
     serde.save_params_npz(os.path.join(a.out_dir, "baseline_params.npz"), p)
-    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), sol)
+    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), _with_debt_rule(sol, p))
     if not a.ss:   # a TPI solve also wrote SS_vars; export the SS slice so SS-mode reforms compare SS->SS
         with contextlib.suppress(Exception):
             serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution_ss.npz"),
@@ -644,6 +633,77 @@ def export_baseline(a):
     print(f"[og_runner] exported baseline -> {a.out_dir}", file=sys.stderr)
 
 
+def describe(a):
+    """The country's model as its files have it, for the preflight report: its settings and the names of its industries.
+    Nothing is solved or downloaded."""
+    from ogcore.parameters import Specifications
+    os.makedirs(a.out_dir, exist_ok=True)
+    p = Specifications(baseline=True, num_workers=1, baseline_dir=a.out_dir, output_base=a.out_dir)
+    _load_calibration(p, a.og_package, a.params_resource, a.calibration)
+    serde.save_params_npz(os.path.join(a.out_dir, "baseline_params.npz"), p)
+    industries, goods = _sector_good_names(a.og_package, p.M, p.I)
+    with open(os.path.join(a.out_dir, "baseline_meta.json"), "w", encoding="utf-8") as f:
+        json.dump({"M": int(p.M), "I": int(p.I), "start_year": int(p.start_year), "industry_names": industries, "good_names": goods,
+                   "concordance": _discover_concordance(a.og_package, p.M)}, f)
+
+
+def _settings_in_words(p, changes) -> list:
+    """What a reform changes, by the names OG-Core gives its settings: "Corporate income tax rate 0.25 -> 0.2"."""
+    import ogcore
+    with open(os.path.join(os.path.dirname(ogcore.__file__), "default_parameters.json"), encoding="utf-8") as f:
+        titles = {k: v["title"] for k, v in json.load(f).items() if isinstance(v, dict) and v.get("title")}
+    out = []
+    for k, new in ((k, og_changes._unpack(v)) for k, v in changes.items() if k in titles):
+        try:
+            a, b = (np.unique(np.round(np.asarray(x, dtype=float), 10)) for x in (getattr(p, k), new))
+        except (TypeError, ValueError):
+            a = b = ()
+        out.append(titles[k].rstrip(". ") + (f" {a[0]:.3g} \u2192 {b[0]:.3g}" if len(a) == len(b) == 1 else ""))
+    return out or list(changes)                         # settings that OG-Core works out itself have no name
+
+
+def _own_reform(a, p, run):
+    """What the user's own reform of the OG model changes, for the link to build on: ``og_changes.json`` (the settings),
+    ``start_params.npz`` (the model with them, before the link's changes) and, from a solved reform, ``start_solution.npz``
+    (what the reform does alone). ``a.og_reform`` is a solved reform run; ``a.og_changes`` the settings from a scenario file."""
+    import copy
+    import pickle
+    to = {k: os.path.join(a.out_dir, k) for k in ("og_changes.json", "start_params.npz", "start_solution.npz")}
+    for f in to.values():
+        if os.path.exists(f):
+            os.remove(f)                         # never leave another reform's behind
+    if getattr(a, "og_reform", None):
+        folder = os.path.abspath(a.og_reform)
+        with open(os.path.join(folder, SAVED_PARAMS), "rb") as f:
+            r = pickle.load(f)
+        if getattr(r, "baseline", True):
+            raise ValueError(f"{folder} is a baseline run, not a reform")
+        theirs = str(getattr(r, "baseline_dir", ""))
+        if os.path.isdir(theirs) and os.path.realpath(theirs) != os.path.realpath(run):
+            raise ValueError(f"the reform {folder} was solved against another baseline: {theirs}. Use that one as the baseline, "
+                             "or solve the reform again against this one")
+        for k in ("start_year", "T", "S", "J", "M", "I"):
+            if getattr(r, k) != getattr(p, k):
+                raise ValueError(f"the reform {folder} is another model than its baseline: {k} is {getattr(r, k)}, not {getattr(p, k)}")
+        changes = og_changes.between(p, r)
+        if not changes:
+            raise ValueError(f"the reform {folder} changes nothing in the model")
+        if not a.ss and os.path.exists(os.path.join(folder, "TPI", "TPI_vars.pkl")):
+            serde.save_solution_npz(to["start_solution.npz"], _with_debt_rule(dict(_read_solution(folder, ss=False),
+                                                                                   g_n=np.asarray(r.g_n, dtype=float)), r))
+    elif getattr(a, "og_changes", None):
+        changes = serde.read_overrides_text(a.og_changes)
+    else:
+        return []
+    with open(to["og_changes.json"], "w", encoding="utf-8") as f:
+        json.dump(changes, f)
+    with open(os.path.join(a.out_dir, "og_changes_in_words.json"), "w", encoding="utf-8") as f:
+        json.dump(_settings_in_words(p, changes), f)
+    serde.save_params_npz(to["start_params.npz"], og_changes.put(copy.deepcopy(p), changes))
+    print(f"[og_runner] the OG reform changes: {', '.join(changes)}", file=sys.stderr)
+    return list(changes)
+
+
 def load_baseline(a):
     """Export a SOLVED baseline run for the link -- the folder OG-Core's runner writes (``model_params.pkl``,
     ``SS/``, ``TPI/``) -- without building or solving anything. This is how the link uses a country model
@@ -666,11 +726,12 @@ def load_baseline(a):
     print(f"[og_runner] {a.og_package}: using the solved baseline run {run} (M={p.M}, I={p.I}, start "
           f"{p.start_year}); nothing is rebuilt or re-solved", file=sys.stderr)
     serde.save_params_npz(os.path.join(a.out_dir, "baseline_params.npz"), p)
-    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), _read_solution(run, ss=a.ss))
+    serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution.npz"), _with_debt_rule(_read_solution(run, ss=a.ss), p))
     if not a.ss:
         with contextlib.suppress(Exception):
             serde.save_solution_npz(os.path.join(a.out_dir, "baseline_solution_ss.npz"),
                                     _read_solution(run, ss=True))
+    changed = _own_reform(a, p, run)
     serde.save_demographics_npz(os.path.join(a.out_dir, "baseline_demographics.npz"), None, None)
     rates = os.path.join(a.out_dir, "baseline_health_rates.npz")
     if os.path.exists(rates):
@@ -695,6 +756,7 @@ def load_baseline(a):
             # the saved run does not record which ogcore solved it; record what loaded it instead
             "ogcore_version": None, "loaded_with_ogcore": getattr(ogcore, "__version__", None),
             "source_run": run, "ss_only": bool(a.ss),
+            "og_reform": os.path.abspath(a.og_reform) if getattr(a, "og_reform", None) else None, "og_changes": changed,
             "concordance": _discover_concordance(a.og_package, p.M)}
     with open(os.path.join(a.out_dir, "baseline_meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f)
@@ -739,14 +801,17 @@ def solve_reform(a):
     if has_health:
         r = _apply_health(r, serde.read_health_json(a.health_shock))
     # A large gamma shift cold-diverges (OG-Core seeds p_m=1, wrong for a high capital share), so solve
-    # such a reform by continuation from the already-solved baseline SS. Only gamma-shifting channels
-    # (capital_intensity) trip this; Z/tau_c reforms cold-solve fine. Not combined with a health shock.
-    big_gamma = ("gamma" in overrides and not has_health and float(np.max(np.abs(
-        np.asarray(overrides["gamma"], dtype=float).ravel() - gamma_base.ravel()))) > _REFORM_GAMMA_CONT_THRESHOLD)
+    # such a reform by continuation from the already-solved baseline SS. Only the lever that moves gamma alone
+    # (capital_intensity) trips this; Z/tau_c reforms cold-solve fine. connections.py moves Z with gamma, so
+    # prices stay close to the baseline's, and it solves like any other reform. Not combined with health.
+    big_gamma = ("gamma" in overrides and "Z" not in overrides and not has_health and float(np.max(np.abs(
+        np.asarray(overrides["gamma"], dtype=float) - gamma_base))) > _REFORM_GAMMA_CONT_THRESHOLD)
     if big_gamma:
         sol = _continuation_reform(a, gamma_base, overrides, demog_spec, a.ss, not a.no_progress)
     else:
         sol = _solve(r, a.num_workers, a.ss, not a.no_progress, "reform")
+    if not a.ss:                                 # OG's amounts are per adult; totals need the adults too
+        sol = _with_debt_rule(dict(sol, g_n=np.asarray(r.g_n, dtype=float)), r)
     serde.save_solution_npz(os.path.join(a.reform_dir, "reform_solution.npz"), sol)
     print(f"[og_runner] solved reform -> {a.reform_dir}", file=sys.stderr)
 
@@ -768,11 +833,21 @@ def main(argv=None):
     e.add_argument("--no-progress", action="store_true")
     e.set_defaults(func=export_baseline)
 
+    d = sub.add_parser("describe", help="the model's settings and industries, from its files; nothing is solved")
+    d.add_argument("--og-package", required=True)
+    d.add_argument("--params-resource", required=True)
+    d.add_argument("--calibration", default=None)
+    d.add_argument("--out-dir", required=True)
+    d.set_defaults(func=describe)
+
     lb = sub.add_parser("load-baseline",
                         help="export a SOLVED baseline run (model_params.pkl + SS/ + TPI/) without rebuilding it")
     lb.add_argument("--run-dir", required=True, help="the solved baseline run folder")
     lb.add_argument("--og-package", required=True)
     lb.add_argument("--out-dir", required=True)
+    lb.add_argument("--og-reform", default=None, help="a SOLVED reform of the OG model against this baseline: the link's "
+                                                     "changes go on top of what it changes")
+    lb.add_argument("--og-changes", default=None, help="instead of --og-reform: the settings such a reform changes, as a file")
     lb.add_argument("--ss", action="store_true")
     lb.set_defaults(func=load_baseline)
 
@@ -791,6 +866,8 @@ def main(argv=None):
     s.add_argument("--baseline-run", default=None,
                    help="the solved baseline run the baseline was loaded from: the reform starts from a copy of "
                         "its saved model (no rebuild), and OG-Core reads the baseline's results there")
+    s.add_argument("--og-changes", default=None,
+                   help="the settings the user's own reform of the OG model changes (og_changes.json, from load-baseline)")
     s.add_argument("--ss", action="store_true")
     s.add_argument("--no-progress", action="store_true")
     s.add_argument("--no-warm-start", action="store_true",

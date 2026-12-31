@@ -37,11 +37,11 @@ def test_overrides_json_roundtrip(tmp_path):
 
 
 def test_health_json_shape(tmp_path):
-    shock = {"excess_deaths": -279.0, "profile": np.linspace(0, 1, 100), "phase_years": 5, "rc_ss": 1e-5}
+    shock = {"excess_deaths": -279.0, "profile": np.linspace(0, 1, 100), "phase_years": 5}
     path = tmp_path / "h.json"
     serde.write_health_json(shock, path)
     back = serde.read_health_json(path)
-    assert back["excess_deaths"] == -279.0 and back["phase_years"] == 5 and back["rc_ss"] == 1e-5
+    assert back["excess_deaths"] == -279.0 and back["phase_years"] == 5
     assert isinstance(back["profile"], np.ndarray) and len(back["profile"]) == 100
 
 

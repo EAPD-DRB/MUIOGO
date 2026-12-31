@@ -83,13 +83,13 @@ export class Ogc {
     }
 
     static saveCase(data) {
-        return Ogc._request('POST', 'ogc/saveCase', {
-            data: {
-                'ogc-casename': data.casename,
-                'ogc-description': data.description || '',
-                country_id: data.country_id
-            }
-        });
+        let payload = {
+            'ogc-casename': data.casename,
+            'ogc-description': data.description || '',
+            country_id: data.country_id
+        };
+        if (data.several_industries) payload['ogc-several-industries'] = true;
+        return Ogc._request('POST', 'ogc/saveCase', { data: payload });
     }
 
     static deleteCase(countryId, casename) {

@@ -127,8 +127,8 @@ def discover_calibrations(pkg_dir: str, package: str) -> dict:
     """Enumerate the package's calibration choices for the link to DISPLAY and the user to CHOOSE from --
     the explicit, auditable replacement for silently scanning + picking the first M>1 file. For each
     packaged param JSON: its shape (M x I), the industry/good NAMES (from PROD_DICT/CONS_DICT), and whether
-    electricity is isolable at that aggregation (couplable). ``recommended`` is the lone couplable
-    multisector candidate when unambiguous, else None (single-industry -> the energy channels skip).
+    electricity is isolable at that aggregation (couplable). ``recommended`` is the only
+    couplable candidate, else the only one with several industries, else None. The link refuses one industry (registry.refuse_one_industry).
     Pure file-reading -- runs in the link env, no country import, no subprocess."""
     prod, cons = read_package_dicts(pkg_dir)
     prod_names = list(prod) if isinstance(prod, dict) else None
@@ -142,7 +142,7 @@ def discover_calibrations(pkg_dir: str, package: str) -> dict:
         isolated = bool(con and con.energy_industry_index is not None)
         good_share = _good_electricity_share(sam, cons, con.energy_good_index) if con else None
         if M <= 1:
-            reason = "single-industry calibration -- no electricity industry; energy channels skip"
+            reason = "single-industry calibration -- the link cannot use it"
         elif prod is None or cons is None:
             reason = f"{package} ships no literal PROD_DICT/CONS_DICT -- cannot identify the energy industry"
         elif not names_map:
@@ -165,9 +165,10 @@ def discover_calibrations(pkg_dir: str, package: str) -> dict:
             "shapes": {k: _array_shape(params, k) for k in ("gamma", "epsilon", "Z", "alpha_c", "io_matrix")},
         })
     couplable = [c for c in candidates if c["couplable"]]
+    several = couplable or [c for c in candidates if c["M"] > 1]        # never one industry while the model has more
     return {"og_package": package, "source_dir": pkg_dir, "candidates": candidates,
             "couplable_count": len(couplable),
-            "recommended": couplable[0]["file"] if len(couplable) == 1 else None}
+            "recommended": several[0]["file"] if len(several) == 1 else None}
 
 
 def print_calibrations(findings: dict, emit) -> None:
@@ -193,4 +194,4 @@ def print_calibrations(findings: dict, emit) -> None:
                         if c.get("energy_good_diluted") else ""))
         emit(f"        {c['reason']}")
     rec = findings.get("recommended")
-    emit(f"  recommended: {rec if rec else '(single-industry -- energy channels skip)'}")
+    emit(f"  recommended: {rec if rec else '(choose one with several industries: --calibration)' if any(c['M'] > 1 for c in findings['candidates']) else '(none: one industry only, which the link cannot use)'}")

@@ -24,6 +24,8 @@ import os
 import platform
 from dataclasses import dataclass, replace
 
+from .fixes import fix
+
 ENV_VAR = "OGLINK_MODEL_REGISTRY"
 
 # Platform constant, computed once (MUIOGO convention: `SYSTEM = platform.system()`, e.g.
@@ -60,6 +62,10 @@ def venv_python(install_dir: str, *, override: str | None = None) -> str:
 
 class ModelNotInstalledError(RuntimeError):
     """The requested OG model is not registered, or its environment is not on disk."""
+
+
+class OneIndustryError(ValueError):
+    """The OG model has one industry. CLEWS is about electricity, transport and food, and one industry has none of them apart."""
 
 
 @dataclass(frozen=True)
@@ -129,6 +135,33 @@ def package_source_dir(entry: ModelEntry) -> str:
         return entry.source_dir
     install = os.path.dirname(os.path.dirname(os.path.dirname(entry.env_python)))   # .venv/{bin|Scripts}/py -> install
     return os.path.join(install, entry.package)
+
+
+def industries(entry: ModelEntry) -> tuple:
+    """(industry names, the name of the electricity industry) of the chosen calibration; None where unknown."""
+    chosen = next((c for c in (entry.discovered or {}).get("candidates", []) if c["file"] == entry.calibration), {})
+    names, i = chosen.get("industries"), chosen.get("energy_industry_index")
+    return names, (names[i] if names and i is not None else None)
+
+
+def refuse_one_industry(entry: ModelEntry, M: int | None = None) -> None:
+    """The link works with several industries only. ``M``: the number in a solved baseline; without it, the number in the model's chosen file,
+    so that nobody waits for a solve that cannot be used."""
+    known = (entry.discovered or {}).get("candidates", [])
+    in_file = next((c["M"] for c in known if c["file"] == (entry.calibration or entry.params_resource_name)), None)
+    if (in_file if M is None else M) != 1:
+        return
+    several = [c["file"] for c in known if c["M"] > 1]
+    if entry.calibration in several:
+        how = f"solve the baseline with {entry.calibration} (the model's example with several industries) and give that run"
+    elif several:
+        folder = os.path.dirname(package_source_dir(entry) or "") or "<its folder>"
+        how = (f"this model has {' and '.join(several)}. Choose it: python -m oglink models register --path '{folder}' --key {entry.key} "
+               f"--calibration {several[0]}" + (", and solve the baseline with it" if M else ""))
+    else:
+        how = f"make a calibration of {entry.key} with several industries, and electricity as one of them. There is none yet. Then register the model again"
+    raise OneIndustryError(fix(f"the economy model {entry.key} has one industry, and the link needs several. With one, a power plan cannot reach "
+                               "the electricity industry or the homes that use it", how))
 
 
 MUIOGO_HOME_ENV = "OGLINK_MUIOGO_HOME"

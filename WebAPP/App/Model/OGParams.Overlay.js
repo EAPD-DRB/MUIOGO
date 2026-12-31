@@ -268,6 +268,11 @@ export const DIMENSION = {
     eta: 'matrix',
     eta_RM: 'matrix',
     io_matrix: 'matrix',
+    alpha_c: 'matrix',
+    c_min: 'matrix',
+    epsilon: 'matrix',
+    import_shares: 'matrix',
+    export_shares: 'matrix',
     omega: 'matrix',
     etr_params: 'matrix',
     mtrx_params: 'matrix',
@@ -301,7 +306,11 @@ export const TABLE_AXES = {
     imm_rates: { row: 'Model period', column: 'Age' },
     omega: { row: 'Model period', column: 'Age' },
     rho: { row: 'Model period', column: 'Age' },
-    io_matrix: { row: 'Consumption good', column: 'Production good' }
+    io_matrix: { row: 'Consumption good', column: 'Production good' },
+    alpha_c: { row: 'Consumption good' },
+    c_min: { row: 'Consumption good' },
+    epsilon: { row: 'Industry' },
+    export_shares: { row: 'Industry' }
 };
 
 function valueDimensions(value){
@@ -315,6 +324,11 @@ function valueDimensions(value){
 
 function allSingleton(dimensions){
     return dimensions.length > 1 && dimensions.every(size => size == 1);
+}
+
+// A setting made of records, such as a country's pension rules by birth year. The form edits numbers, not these.
+export function holdsRecords(value){
+    return Array.isArray(value) ? value.some(holdsRecords) : value !== null && typeof value == 'object';
 }
 
 export function decorate(name, entry) {
@@ -355,8 +369,9 @@ export function decorate(name, entry) {
     let large = entry.large === true || entry.default === null;
     if (large && storageShape == 'column_matrix') dimension = 'matrix';
     let tableEditable = dimension == 'by_age' || dimension == 'matrix';
+    let records = holdsRecords(entry.default);
     let access = 'edit';
-    if (ro){
+    if (ro || records){
         access = 'view';
     }else if (expertReason && tableEditable){
         access = 'expert-edit';
@@ -377,6 +392,7 @@ export function decorate(name, entry) {
         max: (entry.max === 0 || entry.max) ? entry.max : null,
         def: entry.default,
         large: large,
+        records: records,
         preview: entry.preview || null,
         dimensions: dimensions.length ? dimensions : null,
         storageShape: storageShape,

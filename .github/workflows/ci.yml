@@ -25,7 +25,7 @@ jobs:
         run: pip install ruff
 
       - name: Run ruff
-        run: ruff check API/ tests/
+        run: ruff check API/ tests/ oglink/
 
   test:
     name: Test (pytest)
@@ -68,6 +68,26 @@ jobs:
 
       - name: Run tests
         run: pytest --cov=API --cov-report=term-missing --cov-fail-under=5
+
+      - name: Run linker tests
+        working-directory: oglink
+        run: python -m pytest
+
+  linker-windows:
+    name: Linker tests (Windows)
+    runs-on: windows-latest
+    needs: lint
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt "pytest>=7"
 
       - name: Run linker tests
         working-directory: oglink

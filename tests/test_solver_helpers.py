@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -132,9 +133,37 @@ def test_successful_matrix_still_reaches_cbc(mocked_runner, reused):
     result = DataFile.run(runner, "cbc", "REF", lock, postprocess=False)
 
     assert result["status_code"] == "success"
-    cbc.assert_called_once()
-    assert Path(cbc.call_args.args[0][1]) == (run_dir / "lp.lp").resolve()
+    assert [Path(c.args[0][1]) for c in cbc.call_args_list] == [(run_dir / "lp.lp").resolve()] * 2
+    assert "maxIt" in cbc.call_args_list[0].args[0]           # the first look
+    assert "-solu" in cbc.call_args_list[1].args[0]           # the solve
     lock.release.assert_called_once()
+
+
+def test_a_problem_without_a_solution_is_not_solved(mocked_runner):
+    runner, cbc, run_dir = mocked_runner
+    (run_dir / "lp.lp").write_text("valid matrix")
+    runner._ensure_lp_matrix.return_value = (
+        subprocess.CompletedProcess(["glpsol"], 0, "matrix available", ""), False,
+    )
+    cbc.return_value = subprocess.CompletedProcess(
+        ["cbc"], 0, "Presolve determined that the problem was infeasible with tolerance of 1e-06\n", "")
+    lock = Mock()
+
+    result = DataFile.run(runner, "cbc", "REF", lock, postprocess=False)
+
+    assert result["no_solution"] and result["status_code"] == "warning"
+    assert "no solution" in result["timer"]
+    cbc.assert_called_once()                                   # only the first look
+    runner.generateCSVfromCBC.assert_not_called()
+    lock.release.assert_called_once()
+
+
+@pytest.mark.skipif(shutil.which("cbc") is None, reason="needs the CBC solver")
+@pytest.mark.parametrize("most, none", [(5, False), (2, True)])
+def test_cbc_sees_at_once_that_a_problem_has_no_solution(tmp_path, most, none):
+    lp = tmp_path / "small.lp"
+    lp.write_text(f"Minimize\n cost: x + y\nSubject To\n need: x + y >= 6\n a: x <= {most}\n b: y <= {most}\nEnd\n")
+    assert DataFile._has_no_solution(shutil.which("cbc"), None, lp) is none
 
 
 def test_preprocessing_failure_releases_run_lock(mocked_runner):

@@ -43,7 +43,7 @@ export default class OGRuns {
     }
 
     static isCurrent(pageToken){
-        return pageToken == PAGE_ID && localStorage.getItem('osy-pageId') == 'OGRuns';
+        return pageToken == PAGE_ID && sessionStorage.getItem('osy-pageId') == 'OGRuns';
     }
 
     static async load(pageToken, sourcePage, preserveSelection){

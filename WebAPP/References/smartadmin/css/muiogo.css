@@ -9,6 +9,7 @@
     /* CLEWS accent inherits MUIO's theme green from osy.css */
     --osy-clews:var(--second-color); --osy-clews-dark:var(--second-darker-color);
     --osy-unblue:#009edb;                             /* where the models combine */
+    --osy-link:#00749f; --osy-link-dark:#005a7d;      /* the same blue, dark enough for white text */
 }
 
 /* ===== brand: logo + MUIOGO wordmark on the slate bar =====
@@ -38,6 +39,7 @@
 /* active state is css-driven off the body mode class, no js timing on the async navbar load */
 body.osy-mode-og #osy-mb-og{background:var(--osy-og);border-color:var(--osy-og-dark);color:#fff;font-weight:700}
 body.osy-mode-clews #osy-mb-clews{background:var(--osy-clews);border-color:var(--osy-clews-dark);color:#fff;font-weight:700}
+body.osy-mode-link #osy-mb-link{background:var(--osy-link);border-color:var(--osy-link-dark);color:#fff;font-weight:700}
 
 /* ===== slate header (the skin paints #header white) ===== */
 #header{background:var(--osy-slate)!important;border-bottom:1px solid #20232d!important;box-shadow:none!important}
@@ -65,6 +67,7 @@ body:not(.osy-mode-clews) #osy-runtitle{display:none!important}
 /* Sidebar: the CLEWS menu shows only in CLEWS mode. OG country tools live
    inside the selected country workspace, so OG mode shows only Home. */
 body.osy-mode-none #Navi > li:not(.nav-home),
+body.osy-mode-link #Navi > li:not(.nav-home),
 body.osy-mode-og #Navi > li:not(.nav-home){display:none!important}
 #Navi > li.nav-og-workspace{display:none!important}
 body.osy-mode-og.osy-og-workspace #Navi > li.nav-og-workspace{display:block!important}
@@ -588,6 +591,9 @@ body.ogc-table-open{overflow:hidden}
 .osy-pickcard{flex:1 1 340px;background:#fff;border:1px solid #e4e4e4;border-radius:3px;padding:20px;border-top:3px solid var(--osy-slate)}
 .osy-pickcard.osy-og{border-top-color:var(--osy-og)}
 .osy-pickcard.osy-clews{border-top-color:var(--osy-clews)}
+.osy-pickcard.osy-link{border-top-color:var(--osy-unblue)}
+.osy-btn-link{background:var(--osy-link);border-color:var(--osy-link-dark);color:#fff}
+.osy-btn-link:hover,.osy-btn-link:focus{background:var(--osy-link-dark);color:#fff}
 .osy-pickcard h3{font-size:17px;margin:0 0 2px;color:#3a3f51}
 .osy-pickcard .osy-cardsub{color:#8a8f9c;font-size:12px;margin-bottom:10px}
 .osy-pickcard p{font-size:12px;color:#555;margin-bottom:14px}
@@ -876,3 +882,47 @@ body.osy-mode-og .ogc-jcell select:not([multiple]):not([size]){
   .ogc-rs-vars{position:static;max-height:300px}
   .ogc-rs-head{top:0}
 }
+
+/* ===== the link page: what to do on the left, what came out on the right ===== */
+.ogl-layout{display:grid;grid-template-columns:minmax(290px,340px) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
+.ogl-tabs{display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid #e4e4e4}
+.ogl-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 8px 8px;font-size:13px;color:#6b7188}
+.ogl-tabs button:hover{color:#3a3f51}
+.ogl-tabs button[aria-selected="true"]{color:#3a3f51;font-weight:600;border-bottom-color:var(--osy-link)}
+.ogl-tabs button:focus-visible{outline:2px solid var(--osy-slate);outline-offset:-2px}
+.ogl-tabs a{margin-left:auto;font-size:12px;color:var(--osy-link);padding-right:6px}
+.ogl-form{padding:14px}
+.ogl-form .ogc-formrow label{text-transform:none;letter-spacing:0;font-size:12px;color:#5b6072}
+.ogl-form .ogc-formrow select{width:100%;padding:7px 8px;font-size:13px}
+.ogl-form .ogc-formrow input:focus,.ogl-form select:focus{outline:none;border-color:var(--osy-link)}
+.ogl-hint{font-size:12px;color:#6b7188;margin-top:4px}
+.ogl-check{display:block;font-size:12px;font-weight:400;color:#3a3f51;margin:0 0 8px}
+.ogl-more{margin-bottom:10px;font-size:12px;border:1px solid #e4e4e4;border-radius:2px;padding:7px 10px}
+.ogl-more summary{cursor:pointer;color:#3a3f51;display:list-item}
+.ogl-more[open] summary{margin-bottom:8px}
+.ogl-more .ogl-line{margin:8px 0 10px;line-height:2.3}
+.ogl-policies{border:0;padding:0;margin:0 0 10px}
+.ogl-policies legend{border:0;margin:0 0 4px;font-size:12px;color:#5b6072;font-weight:600}
+.ogl-policies .ogl-check{margin-bottom:4px}
+.ogl-percent{width:54px;padding:4px 6px;border:1px solid #d5d8de;border-radius:2px}
+.ogl-actions{display:flex;gap:8px;margin:12px 0 4px}
+.ogl-actions .btn{flex:1 1 0;padding:7px 10px}
+.btn.ogl-btn-main,.btn.ogl-btn-main:focus{background:var(--osy-link);border-color:var(--osy-link-dark);color:#fff}
+.btn.ogl-btn-main:hover{background:var(--osy-link-dark);color:#fff}
+.ogl-job{display:flex;align-items:center;gap:8px;font-size:12px;padding:9px 14px;border-top:1px solid #e4e4e4;color:#3a3f51}
+.ogl-job .btn{margin-left:auto}
+.ogl-job-run .fa{color:var(--osy-link)}
+.ogl-job-ok .fa{color:#4b8a2a}
+.ogl-job-bad .fa{color:#b52b27}
+.ogl-job-off .fa{color:#6b7188}
+#oglFrame{display:block;width:100%;height:calc(100vh - 215px);min-height:520px;border:0;background:#fff;color-scheme:light}
+#oglText{margin:0;border:0;border-radius:0;background:#fff;padding:14px 16px;max-height:calc(100vh - 215px);min-height:240px;overflow:auto;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;font-family:inherit;font-size:13px;line-height:1.6;color:#3a3f51}
+.ogl-empty{padding:60px 20px;text-align:center;color:#6b7188}
+.ogl-steps{display:inline-block;margin:0 0 14px;padding:0;list-style:none;text-align:left;line-height:2.1}
+.ogl-steps .fa{width:18px;color:#4b8a2a}
+.ogl-steps .ogl-now{color:#3a3f51;font-weight:600}
+.ogl-steps .ogl-now .fa{color:var(--osy-link)}
+.ogl-said{margin-top:22px;text-align:left}
+.ogl-said summary{cursor:pointer;text-align:center;color:var(--osy-link)}
+.ogl-said pre{margin:10px 0 0;border:0;background:#f7f8fa;max-height:45vh;overflow:auto;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;font-size:12px;color:#3a3f51}
+@media (max-width:900px){.ogl-layout{grid-template-columns:minmax(0,1fr)}}

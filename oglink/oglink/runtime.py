@@ -37,6 +37,16 @@ class RunnerConfig:
     og_baseline_run: str | None = None   # a SOLVED baseline run folder (model_params.pkl + SS/ + TPI/) to
                                          # couple to as is; None -> the fallback builds one from the
                                          # country's files
+    og_reform_run: str | None = None     # the user's own SOLVED reform against that baseline: the link's changes go on top
+    og_changes: str | None = None        # instead of og_reform_run: a file with the settings it changes (og_changes.py)
+
+
+def config(args) -> RunnerConfig:
+    """The options of a command line, as the runner needs them. A command that lacks an option uses its default."""
+    has = lambda name, default=None: getattr(args, name, default)
+    return RunnerConfig(num_workers=args.workers, show_progress=not has("no_progress", False), rebuild=has("rebuild_baseline", False),
+                        og_baseline_run=args.og_baseline, og_reform_run=has("og_reform"), og_changes=has("og_changes"),
+                        warm_start=not has("no_warm_start", False))
 
 
 def og_env():
@@ -117,15 +127,22 @@ def _load_saved_baseline(entry, cfg, out_root):
     and so a changed or re-solved baseline can never be served stale."""
     import hashlib
     run = os.path.abspath(cfg.og_baseline_run)
-    tag = f"{entry.key}-run-{hashlib.sha256(run.encode()).hexdigest()[:10]}" + ("-ss" if cfg.ss else "")
+    own = {k: os.path.abspath(v) for k, v in (("--og-reform", cfg.og_reform_run), ("--og-changes", cfg.og_changes)) if v}
+    if len(own) > 1:
+        raise ValueError("give the OG reform as a solved run or as a file with its changes, not both")
+    tag = f"{entry.key}-run-{hashlib.sha256(' '.join([run, *own.values()]).encode()).hexdigest()[:10]}" + ("-ss" if cfg.ss else "")
     cache = os.path.join(out_root, "_og_baseline_cache", tag)
     os.makedirs(cache, exist_ok=True)
     args = ["load-baseline", "--run-dir", run, "--og-package", entry.package, "--out-dir", cache]
+    for option, value in own.items():
+        args += [option, value]
     if cfg.ss:
         args.append("--ss")
     _run(entry, args, "load-baseline", log_path=os.path.join(cache, "load.log"))
-    og, base_tpi, baseline_arrays = serde.load_baseline_bundle(os.path.join(cache, "baseline_params.npz"),
-                                                               os.path.join(cache, "baseline_solution.npz"))
+    # a run of the link starts from the model with the user's own changes; without any, that is the baseline's
+    og, base_tpi, baseline_arrays = serde.load_baseline_bundle(
+        os.path.join(cache, "start_params.npz" if own else "baseline_params.npz"), os.path.join(cache, "baseline_solution.npz"))
+    registry.refuse_one_industry(entry, int(og.M))
     return og, base_tpi, cache, baseline_arrays
 
 
@@ -134,8 +151,11 @@ def export_baseline(country, out_root="./oglink_runs", cfg: RunnerConfig | None 
     its exported params + solution. Returns (OGParams template, base_tpi, baseline_dir, baseline_arrays)."""
     cfg = cfg or RunnerConfig()
     entry = registry.lookup(country, path=cfg.registry_path)         # fail-fast before any subprocess
+    if (cfg.og_reform_run or cfg.og_changes) and not cfg.og_baseline_run:
+        raise ValueError("an OG reform needs the solved baseline it was made against (--og-baseline)")
     if cfg.og_baseline_run:
         return _load_saved_baseline(entry, cfg, out_root)
+    registry.refuse_one_industry(entry)                              # before the solve, which takes minutes
     cache = _cache_dir(out_root, entry, country, cfg)
     params_npz = os.path.join(cache, "baseline_params.npz")
     solution_npz = os.path.join(cache, "baseline_solution.npz")
@@ -153,7 +173,22 @@ def export_baseline(country, out_root="./oglink_runs", cfg: RunnerConfig | None 
             args.append("--no-progress")
         _run(entry, args, "export-baseline", log_path=os.path.join(cache, "solve.log"))
     og, base_tpi, baseline_arrays = serde.load_baseline_bundle(params_npz, solution_npz)
+    registry.refuse_one_industry(entry, int(og.M))
     return og, base_tpi, cache, baseline_arrays
+
+
+def describe(country, out_root="./oglink_runs"):
+    """The OG model from its files, without a solution: what ``export_baseline`` returns, with None for the solution."""
+    entry = registry.lookup(country)
+    folder = os.path.join(out_root, "_og_model", entry.key)
+    registry.refuse_one_industry(entry)
+    args = ["describe", "--og-package", entry.package, "--params-resource", entry.params_resource_name, "--out-dir", folder]
+    if entry.calibration:
+        args += ["--calibration", entry.calibration]
+    _run(entry, args, "describe", log_path=os.path.join(folder, "describe.log"))
+    og, arrays = serde.load_params_npz(os.path.join(folder, "baseline_params.npz"))
+    registry.refuse_one_industry(entry, int(og.M))
+    return og, None, folder, arrays
 
 
 def _baseline_source_run(base_dir):
@@ -186,6 +221,9 @@ def solve_reform(og_reform, baseline_arrays, health_shock, base_dir, reform_dir,
     source_run = _baseline_source_run(base_dir)
     if source_run:                      # the baseline was loaded from a solved run: start from its model
         args += ["--baseline-run", source_run]
+        own = os.path.join(base_dir, "og_changes.json")
+        if os.path.exists(own):         # the user's own reform of the OG model comes first
+            args += ["--og-changes", own]
     if health_shock is not None:
         hpath = os.path.join(reform_dir, "health.json")
         serde.write_health_json(health_shock, hpath)

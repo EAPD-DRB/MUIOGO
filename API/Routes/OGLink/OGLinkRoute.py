@@ -3,17 +3,21 @@
 All routes live under /oglink. They are session-free by design (like /run and
 /createCaseRun): the callers are headless -- the oglink CLI, the post-run
 hook, and MUIOGO-AI over HTTP -- and every request names its case explicitly.
-No route here ever writes into a live case; patches land in case copies.
+No route here ever writes into a live case; patches land in case copies, and a
+run is only kept in a case the link made.
 """
 import json
 import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
+from markupsafe import escape
 
 from Classes.Base import Config
 from Classes.Base.FileClass import File
+from Classes.OGCore.RunJob import RunJob
+from Classes.OGLink.LinkJob import LinkJob, LinkJobError
 from Classes.OGLink.PatchApply import OGLinkPatch, OGLinkPatchError
 from Classes.OGLink.PostRunHook import PostRunHook
 
@@ -46,7 +50,9 @@ def applyPatch():
     Body: {"patch": {...}} or {"patch_path": "/abs/path/clews_patch.json"},
     plus "base_caserun" (required; the caserun whose scenario set the new run
     clones), and optional "caserun_name", "copy_name", "solver" (default CBC),
-    "overwrite_copy". Solves synchronously, like /run.
+    "overwrite_copy", "add_to_copy" (solve in the existing copy "copy_name", so
+    that the runs of one coupled pair stand side by side). Solves synchronously,
+    like /run.
     """
     blocked = _blocked_cross_site()
     if blocked:
@@ -83,6 +89,7 @@ def applyPatch():
             copy_name=data.get("copy_name") or None,
             solver=data.get("solver") or "CBC",
             overwrite_copy=bool(data.get("overwrite_copy")),
+            add_to_copy=bool(data.get("add_to_copy")),
         )
     except OGLinkPatchError as exc:
         return _err(exc.message, http=exc.http, **exc.details)
@@ -94,6 +101,36 @@ def applyPatch():
     result["status_code"] = "success"
     result["message"] = "Patch applied and solved."
     return jsonify(result), 200
+
+
+@oglink_api.route("/keepRun", methods=["POST"])
+def keepRun():
+    """Keep a run that was solved in a copy as a run of the case itself, with
+    what it changed as a scenario of its own.
+
+    Body: "case" (made by the link), "copy_name", "caserun" (the run in the
+    copy), "base_caserun" (the run of the case it started from), "name", and
+    optional "description".
+    """
+    blocked = _blocked_cross_site()
+    if blocked:
+        return blocked
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err("Request body must be valid JSON.")
+    wanted = ("case", "copy_name", "caserun", "base_caserun", "name")
+    missing = [k for k in wanted if not isinstance(data.get(k), str) or not data[k]]
+    if missing:
+        return _err(f"Missing required field: {', '.join(missing)}")
+    try:
+        result = OGLinkPatch.keep(*(data[k] for k in wanted),
+                                  desc=str(data.get("description") or ""))
+    except OGLinkPatchError as exc:
+        return _err(exc.message, http=exc.http, **exc.details)
+    except PermissionError as exc:
+        return _err(str(exc))
+    return jsonify({**result, "status_code": "success",
+                    "message": "Run kept in the case."}), 200
 
 
 def _case_dir(casename):
@@ -192,3 +229,78 @@ def hookConfig():
     return jsonify({"status_code": "success", "configured": True,
                     "config": config, "warnings": warnings,
                     "message": "Hook configured."}), 200
+
+
+# ── the link page: check, connect, run a scenario, compare ───────────────────
+@oglink_api.route("/choices", methods=["GET"])
+def choices():
+    """What the link page can offer: cases and their solved runs, economy models and
+    theirs, and the scenarios each connected case holds."""
+    return jsonify({**LinkJob.choices(), "status_code": "success"}), 200
+
+
+@oglink_api.route("/job", methods=["GET", "POST"])
+def job():
+    """GET: the linker command that runs now, or the last one. POST: start one, with
+    {"command": "preflight" | "connect" | "simulate", "options": {...}}. It answers at
+    once; the page then asks again how far it is."""
+    if request.method == "GET":
+        return jsonify({**LinkJob.state(), "status_code": "success"}), 200
+    blocked = _blocked_cross_site()
+    if blocked:
+        return blocked
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err("Request body must be valid JSON.")
+    options = data.get("options") if isinstance(data.get("options"), dict) else {}
+    if data.get("command") != "preflight" and not options.get("dry_run") and RunJob.is_any_running():
+        return _err("An economy run is still going. Wait for it, or stop it on the Run page.", http=409)
+    try:
+        # The linker asks this same server to solve CLEWS, so it gets the server's own
+        # address and not the one the browser typed.
+        state = LinkJob.start(data.get("command"), options,
+                              f"http://127.0.0.1:{request.environ['SERVER_PORT']}")
+    except LinkJobError as exc:
+        return _err(exc.message, http=exc.http)
+    return jsonify({**state, "status_code": "success"}), 200
+
+
+@oglink_api.route("/stopJob", methods=["POST"])
+def stopJob():
+    blocked = _blocked_cross_site()
+    if blocked:
+        return blocked
+    try:
+        return jsonify({**LinkJob.stop(), "status_code": "success"}), 200
+    except LinkJobError as exc:
+        return _err(exc.message, http=exc.http)
+
+
+@oglink_api.route("/scenarios", methods=["GET"])
+def scenarios():
+    """The page that lists and compares the scenarios, made again; null when there is none."""
+    try:
+        return jsonify({"page": LinkJob.compare(), "status_code": "success"}), 200
+    except LinkJobError as exc:
+        return _err(exc.message, http=exc.http)
+
+
+_PAGE_FILES = {".html", ".js", ".json", ".csv", ".svg"}
+
+
+@oglink_api.route("/pages/<path:name>", methods=["GET"])
+def pages(name):
+    """The pages, figures and tables the linker wrote, from its own folder only."""
+    home = Path(Config.OGLINK_RUNS_DIR).resolve()
+    path = (home / name).resolve()
+    if not path.is_relative_to(home):
+        return _err("Not found.", http=404)
+    if path.is_dir():
+        names = sorted(p.name for p in path.iterdir() if p.suffix in _PAGE_FILES)
+        links = "".join(f'<li><a href="{quote(n)}">{escape(n)}</a></li>' for n in names)
+        return f"<!doctype html><title>{escape(path.name)}</title><ul>{links}</ul>", 200
+    if path.suffix not in _PAGE_FILES or not path.is_file():
+        return _err("Not found.", http=404)
+    answer = send_file(path, max_age=0)
+    answer.headers["Cache-Control"] = "no-store"
+    return answer

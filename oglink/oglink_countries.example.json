@@ -3,7 +3,7 @@
     "Countries file: define YOUR country/case for oglink as data -- no source edit.",
     "Copy to oglink_countries.json (working dir), or point $OGLINK_COUNTRIES / --countries at it.",
     "Select an entry with --country <name|un_code|og_repo> or $OGLINK_COUNTRY.",
-    "Every field is documented in README 'Onboarding your own country'. Required fields:",
+    "The settings for money and industries are explained in docs/connections.md. Required fields:",
     "name, un_code, og_repo, gdp_musd, og_start_year, power_prefix. The packaged PHL example",
     "does not need an entry here -- it ships in code as the worked reference.",
     "'parameters' holds only the linker settings this country changes from",
@@ -19,11 +19,24 @@
       "power_prefix": "XMP_POW",
       "public_power_markers": ["_TD"],
       "electricity_fuel": "XMP_HOU_ELE",
+      "busbar_electricity": ["XMP_POW_ELE_NORTH", "XMP_POW_ELE_SOUTH"],
+      "use_map": {
+        "XMP_HOU_ELE": "electricity in homes",
+        "XMP_TRA": "Transport",
+        "XMP_IND": ["Food industry", "Other manufacturing"],
+        "XMP_SER": "Services",
+        "XMP_AGR": "Agriculture"
+      },
+      "supplier_map": {"XMP_MIN": "Mining"},
+      "home_fuels": {"XMP_HOU_COOK": "Fuels"},
+      "not_money": [],
       "demand_commodity": "XMP_HOU_ELEF",
       "clews_region": "RE1",
       "co2_emission": "CO2e",
       "health_emission": "PM2_5",
-      "parameters": {"health_phase_in_periods": 5},
+      "parameters": {
+        "health_phase_in_periods": 5
+      },
       "units": {
         "clews_money_unit": "MUSD",
         "clews_energy_unit": "PJ",

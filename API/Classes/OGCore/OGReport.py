@@ -165,11 +165,22 @@ def _shape(value):
     return shape
 
 
-def dims_of(value, meta):
+# One value for each industry, or for each good households buy. Told by name: a country
+# can have as many industries as income groups.
+_BY_INDUSTRY = ("Y_m", "K_m", "L_m", "p_m")
+_BY_GOOD = ("C_i", "p_i")
+
+
+def dims_of(value, meta, name=None):
     """Name the shape of a steady-state output: scalar, age_group, group, age, ..."""
     shape = _shape(value)
     if not shape:
         return "scalar"
+    if len(shape) == 1:
+        for names, labels, dims in ((_BY_INDUSTRY, "industry_labels", "industry"),
+                                    (_BY_GOOD, "good_labels", "good")):
+            if name in names:
+                return dims if len((meta or {}).get(labels) or []) == shape[0] else "vector"
     s_count = (meta or {}).get("S")
     j_count = (meta or {}).get("J")
     if len(shape) == 1:
@@ -188,7 +199,7 @@ def catalog(names, sample, meta):
     out = {}
     for name in names:
         entry = describe(name)
-        entry["dims"] = dims_of(sample.get(name), meta)
+        entry["dims"] = dims_of(sample.get(name), meta, name)
         out[name] = entry
     return out
 
@@ -511,6 +522,8 @@ def build_report(base, reform=None):
             "J": base_meta.get("J"),
             "ages": base_meta.get("ages"),
             "group_labels": base_meta.get("group_labels"),
+            "industry_labels": base_meta.get("industry_labels"),
+            "good_labels": base_meta.get("good_labels"),
             "lambdas": base_meta.get("lambdas"),
             # the same S x J population weights the household blocks use, so the
             # Explore view aggregates exactly as the report does

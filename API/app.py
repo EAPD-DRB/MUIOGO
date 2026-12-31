@@ -10,6 +10,7 @@ import logging
 import os
 import secrets
 import signal
+import socket
 import sys
 import time
 import warnings
@@ -48,6 +49,7 @@ from Routes.Clews.ClewsRoute import clews_api
 from Classes.OGCore.InstallJob import InstallJob
 from Classes.OGCore.OGCoreCase import OGCoreCase
 from Classes.OGCore.RunJob import RunJob
+from Classes.OGLink.LinkJob import LinkJob
 from Classes.Case.CaseImporter import ACCEPTED_CASE_VERSIONS, CURRENT_CASE_VERSION
 from Classes.Clews.ClewsInstallJob import ClewsInstallJob
 from Classes.Clews.CountryRegistry import CountryRegistry
@@ -219,6 +221,12 @@ def _stop_inflight_run():
                 "Server stopping: cancelling the in-flight OG model run.")
     except Exception:
         pass
+    try:
+        if LinkJob.stop_active():
+            logging.getLogger(__name__).info(
+                "Server stopping: cancelling the linker's run.")
+    except Exception:
+        pass
 
 def _stop_inflight_work():
     """Shutdown cleanup for both long-running OG subprocesses.
@@ -256,12 +264,24 @@ def _install_shutdown_handlers():
         signal.signal(signum, signal.SIG_DFL)
         os.kill(os.getpid(), signum)
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
+    # SIGHUP is a closed terminal window. A server started to outlive it (nohup) ignores it already.
+    for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if sig is None or signal.getsignal(sig) == signal.SIG_IGN:
+            continue
         try:
             signal.signal(sig, _handler)
         except (ValueError, OSError):
             # Not the main thread, or a platform without this signal: skip.
             pass
+
+def _answers(port):
+    """Whether a program on this computer already listens on this port."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
 
 if __name__ == '__main__':
 # if __name__ == 'app':
@@ -270,6 +290,13 @@ if __name__ == '__main__':
     import mimetypes
     mimetypes.add_type('application/javascript', '.js')
     port = int(os.environ.get("PORT", 5002))
+
+    # Everything below ends work that an earlier MUIOGO left behind. While that one still
+    # answers, it left nothing behind: starting MUIOGO twice must not end its runs.
+    if _answers(port):
+        print(f"MUIOGO, or another program, already answers at http://127.0.0.1:{port}. Open that address, "
+              "or set PORT to another number to start a second MUIOGO.", file=sys.stderr)
+        sys.exit(1)
 
     # Fail any OG install left mid-flight by a previous restart, so it does not read as
     # installing forever. Runs when the server actually starts, not on mere import. Note:
@@ -292,6 +319,13 @@ if __name__ == '__main__':
     except Exception:
         logging.getLogger(__name__).warning(
             "Could not reconcile interrupted runs at startup.", exc_info=True)
+
+    # And for a run of the linker.
+    try:
+        LinkJob.reconcile_interrupted_job()
+    except Exception:
+        logging.getLogger(__name__).warning(
+            "Could not end the linker run of the last session.", exc_info=True)
 
     # Same for CLEWs country installs left mid-flight by a restart.
     ClewsInstallJob.reconcile_interrupted_jobs()

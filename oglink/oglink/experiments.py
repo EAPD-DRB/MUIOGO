@@ -9,18 +9,20 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import channels, signals
+from . import channels, connections, signals
 
 
 def _energy_share(ctx):
-    """Electricity's value-share of the OG energy good (io_matrix[energy_good, energy_industry]).
-    None if the country can't isolate electricity (a required port is unresolved) -- the dependent
+    """Electricity's share of the OG energy good: its io_matrix cell over the sum of that good's row.
+    The row sum matters because OG-PHL and OG-ETH scale every row by one constant to choose the goods'
+    units, so the cell alone is not a share. None if the country can't isolate electricity (a required port is unresolved) -- the dependent
     energy_price channel will then skip, so the None is never consumed."""
     p = ctx.og_reform
     con = ctx.concordance
     if con is None or con.energy_good_index is None or con.energy_industry_index is None:
         return None
-    return float(np.asarray(p.io_matrix)[con.energy_good_index, con.energy_industry_index])
+    row = np.asarray(p.io_matrix, dtype=float)[con.energy_good_index]
+    return float(row[con.energy_industry_index] / row.sum())
 
 
 def _electricity_intensity(ctx):
@@ -280,63 +282,67 @@ def forward_real(ctx, solve):
     channels.emit_energy_demand(ctx, _activity(ctx, "Y_m"), og_activity="sector_output")
 
 
+def service_costs(ctx, solve):
+    """What serving each use costs in CLEWS, on its own: homes, transport, industry, farming."""
+    connections.service_costs(ctx)
+    solve(ctx)
+
+
+def power_build(ctx, solve):
+    """What serving each use costs, plus the shift from fuel to power plants."""
+    connections.service_costs(ctx)
+    connections.power_build(ctx)
+    solve(ctx)
+
+
+def power_capital(ctx, solve):
+    """The two above, plus who the money goes to: the owners of the plants or the people who run them."""
+    connections.service_costs(ctx)
+    connections.power_build(ctx)
+    connections.power_capital(ctx)
+    solve(ctx)
+
+
+def clews_to_og(ctx, *, costs=True, build=True, capital=True, pays=True, carbon=True, health=True):
+    if costs:
+        connections.service_costs(ctx)
+    if build:
+        connections.power_build(ctx)
+    if build and capital:
+        connections.power_capital(ctx)
+    if costs and pays:
+        connections.who_pays(ctx)
+    if carbon:
+        connections.carbon_payments(ctx)
+    if health:
+        channels.health(ctx)
+
+
 def coupled(ctx, solve):
-    """The full coupled soft-link: the electricity price from CLEWS ('auto' -- the cost-of-electricity
-    index if the curated workbook is present, else the LEVELIZED cost reconstructed from raw MUIOGO
-    cost/production CSVs) transmitted via the ENERGY_FULL COMPOSITE (inter-industry cost-push + recycled
-    household wedge -- the defensible transmission; see docs/design/energy-price-transmission.md) +
-    public investment + carbon on the CLEWS side + GBD health, then OG rate/activity emitted back."""
-    _apply_energy_composite(ctx, _auto_price_ratio(ctx))    # the country's real CLEWS electricity price
-    channels.investment(ctx, _public_capex(ctx))
-    channels.emit_carbon_penalty(ctx, carbon_price_usd_per_tco2=50.0)    # carbon priced on the CLEWS side only here
-    channels.health(ctx)
+    """All connections: what serving each use costs, power plants in place of fuel, plants or running them, the part
+    the public budget pays when the scenario names one, carbon payments when CLEWS has a carbon price, and cleaner air; then demand and the interest rate go back
+    to CLEWS."""
+    clews_to_og(ctx)
     solve(ctx)
-    channels.emit_discount_rate(ctx)
-    channels.emit_energy_demand(ctx, _activity(ctx, "Y_m"), og_activity="sector_output")
+    connections.emit_demand(ctx)
+    connections.emit_interest_rate(ctx)
 
 
-# --- cumulative "across steps": each step adds one channel on top of the last ----
-# The layers REPRODUCE the real ``coupled`` run cumulatively -- identical channel treatments (real CLEWS
-# 'auto' electricity price via the composite, real public investment, the $50 CLEWS-side carbon penalty,
-# GBD health) -- so the top layer EQUALS ``coupled`` and the decomposition attributes the ACTUAL PHL result.
+# --- one channel at a time (each_channel.py): each step adds one, and the last step is ``coupled`` ---
 
-def _across_energy(ctx, solve):
-    _apply_energy_composite(ctx, _auto_price_ratio(ctx))
-    solve(ctx)
+CHANNELS_IN_ORDER = [("cost of each use", "costs"), ("building plants, not buying fuel", "build"),
+                     ("capital, not running costs", "capital"), ("who pays", "pays"), ("carbon price", "carbon"),
+                     ("cleaner air", "health")]
 
 
-def _across_investment(ctx, solve):
-    _apply_energy_composite(ctx, _auto_price_ratio(ctx))
-    channels.investment(ctx, _public_capex(ctx))
-    solve(ctx)
-
-
-def _across_carbon(ctx, solve):
-    _apply_energy_composite(ctx, _auto_price_ratio(ctx))
-    channels.investment(ctx, _public_capex(ctx))
-    channels.emit_carbon_penalty(ctx, carbon_price_usd_per_tco2=50.0)
-    solve(ctx)
-
-
-def _across_health(ctx, solve):
-    _apply_energy_composite(ctx, _auto_price_ratio(ctx))
-    channels.investment(ctx, _public_capex(ctx))
-    channels.emit_carbon_penalty(ctx, carbon_price_usd_per_tco2=50.0)
-    channels.health(ctx)
-    solve(ctx)
-
-
-ACROSS_STEPS = [
-    ("energy price", _across_energy),
-    ("+ investment", _across_investment),
-    ("+ carbon", _across_carbon),
-    ("+ health", _across_health),
-]
+def steps() -> list:
+    """[(the channel this step adds, what ``clews_to_og`` leaves out)]"""
+    return [(name, {part: False for _, part in CHANNELS_IN_ORDER[i + 1:]}) for i, (name, _) in enumerate(CHANNELS_IN_ORDER)]
 
 
 # --- registry of runnable experiments (names for the CLI / battery dispatch) -----
 
-_EXPERIMENTS = [energy_price, energy_price_tfp, energy_price_tfp_real,
+_EXPERIMENTS = [service_costs, power_build, power_capital, energy_price, energy_price_tfp, energy_price_tfp_real,
                 energy_cost_push, energy_cost_push_real,
                 energy_full, energy_full_real, forward_real, clean_incidence,
                 investment, capital_intensity, energy_capex, carbon, health, discount_rate, demand,

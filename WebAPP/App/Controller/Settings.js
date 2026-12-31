@@ -81,7 +81,7 @@ export default class Settings {
                 localStorage.removeItem("osy-decimalpoints");
             }
 
-            let pageId = localStorage.getItem("osy-pageId");
+            let pageId = sessionStorage.getItem("osy-pageId");
 
             if(pageId !='Pivot' && pageId !='AddCase'){
                 import(`./${pageId}.js`)

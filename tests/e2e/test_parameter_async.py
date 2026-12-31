@@ -30,7 +30,7 @@ def parameters(page):
         const {OGTableEditor} = await import('/App/Controller/OGTableEditor.js');
         Object.assign(window, {Parameters, Model, Ogc, Message, NavigationGuard, OGTableEditor});
         Message.smallBoxInfo = Message.warning = Message.danger = () => {};
-        localStorage.setItem('osy-pageId', 'OGParameters');
+        sessionStorage.setItem('osy-pageId', 'OGParameters');
         Parameters.model = new Model({frisch: {shape:'scalar', default:1.5},
             e: {default:null, large:true, dimensions:[80,7], preview:[[1,2,3]]}
         }, {}, {country_id:'ETH', casename:'policy', run_name:'baseline'});
@@ -70,7 +70,7 @@ def test_delayed_table_default_cannot_reopen_after_navigation(parameters):
         Ogc.getParameterDefault = () => new Promise(done => resolve = done);
         OGTableEditor.open = () => opened++;
         Parameters.openTable('e');
-        localStorage.setItem('osy-pageId', 'OGCases');
+        sessionStorage.setItem('osy-pageId', 'OGCases');
         resolve({value:[[1,2,3]]});
         for (let i = 0; i < 10; i++) await Promise.resolve();
         return {opened, value:Parameters.model.cur.e, modal:document.body.classList.contains('ogc-table-open')};

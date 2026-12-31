@@ -9,8 +9,7 @@ The health channel needs two separate country inputs:
 The channel weights each source's CLEWS emissions change by that source's share of the air, turns the
 result into a change in deaths and illness, and passes it to OG as a mortality shock and an
 effective-labour change; it does not constrain CLEWS activity. Method:
-[the design note](https://github.com/marcelolafleur/ogclews-link/blob/main/docs/design/emissions-to-health-dose-response.md)
-in ogclews-link.
+[connection 7, air pollution](docs/connections.md).
 
 ## Bundled country coverage
 
@@ -36,10 +35,9 @@ skip path; this is not a validated estimate of zero health effects.
 
 Indonesia, South Africa and Ethiopia were recovered from the original linker's multi-country export:
 
-- Repository: <https://github.com/marcelolafleur/ogclews-link>
+- Repository: `marcelolafleur/ogclews-link` (private; ask its owner for the file)
 - Revision: `4134763e00234cd499cd744b36e400888f228278`
 - File: `IHME-GBD_2023_DATA/IHME-GBD_2023_DATA-a20a92ea-1.csv`
-- Immutable source: <https://raw.githubusercontent.com/marcelolafleur/ogclews-link/4134763e00234cd499cd744b36e400888f228278/IHME-GBD_2023_DATA/IHME-GBD_2023_DATA-a20a92ea-1.csv>
 - Source SHA-256: `81ce2033f8fa3f5479354d12d882651754d562f5f7c8294dff76eee113da7ab1`
 
 Each new CSV retains the original header and original records byte-for-byte, selecting its country and

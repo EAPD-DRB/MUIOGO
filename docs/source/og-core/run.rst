@@ -13,6 +13,8 @@ Run the example
 4. Click **Run selected**. The number on the button is your selection count.
 5. Watch **Current queue**. The baseline runs before its reform.
 6. Stay on this screen until both runs show **Completed**.
+   Meanwhile, do not open CLEWS or the Linked page in a new tab: that closes the
+   country workspace. The run goes on, but this screen stops following it.
 
 **Check:** both appear in **Latest outcomes** with a completion time.
 Next, :doc:`results`.
