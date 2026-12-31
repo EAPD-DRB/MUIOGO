@@ -282,7 +282,7 @@ def _build_baseline_specs(og_package, params_resource, og_start_year, num_worker
 
 
 def _solve(p, num_workers, ss, show_progress, label):
-    from ogcore.execute import runner
+    from ogaccelerator import last_run, runner      # OG-Core's runner, with faster household problems in the transition
     # SS-only solves run in-process (see _continuation_baseline: the dask client costs
     # ~30x per SS evaluation); combined SS+TPI calls keep the client for the TPI half.
     if ss:
@@ -292,6 +292,7 @@ def _solve(p, num_workers, ss, show_progress, label):
         with _client(num_workers) as client, \
                 solve_progress(getattr(p, "mindist_TPI", 1e-5), label, enabled=show_progress):
             runner(p, time_path=True, client=client)
+        print(f"[og_runner] accelerator: {last_run()}", file=sys.stderr)
     out = _read_solution(p.output_base, ss)
     return out
 
