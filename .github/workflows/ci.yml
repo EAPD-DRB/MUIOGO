@@ -73,6 +73,26 @@ jobs:
         working-directory: oglink
         run: python -m pytest
 
+  linker-windows:
+    name: Linker tests (Windows)
+    runs-on: windows-latest
+    needs: lint
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt "pytest>=7"
+
+      - name: Run linker tests
+        working-directory: oglink
+        run: python -m pytest
+
   e2e:
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest

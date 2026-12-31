@@ -97,13 +97,16 @@ Demand and emissions feedback CSVs retain full floating-point precision for subs
 
 ## Tests
 
-From this folder, with MUIOGO's Python: `python -m pytest`
+MUIOGO's checks on GitHub run the linker's tests on Linux and on Windows. From this folder, with MUIOGO's Python: `python -m pytest`
 
 From the repository root, run `PYTHONPATH=oglink .venv/bin/python -m pytest oglink/tests`
 for linker tests and `.venv/bin/python -m pytest tests/test_oglink_writeback.py` for CLI/HTTP/export
 integration. The integration tests use temporary cases and stub the optimizer. Their matrix
 check runs `glpsol --check` only and skips when GLPK is unavailable.
 
-The linker is developed in [ogclews-link](https://github.com/marcelolafleur/ogclews-link) and
-released into this folder with that repository's `scripts/sync_to_muiogo.py`; `SYNCED_FROM` names the
-commit. Change the linker there, not here, so the two copies stay identical.
+## Changing the linker
+
+Open a pull request in MUIOGO, as for any other file. The maintainer of the linker (`marcelolafleur`) brings
+your change into the repository where it is developed (`ogclews-link`, private), so the next release keeps
+it. Each release is a copy of one commit of that repository, and `SYNCED_FROM` names it. Nobody else needs
+access to it: everything that runs and everything that tests it is in this folder.
