@@ -251,6 +251,43 @@ def test_a_second_muiogo_leaves_the_runs_of_the_first_alone(tmp_path):
     assert not (tmp_path / "og").exists()
 
 
+def test_a_second_muiogo_on_another_port_leaves_the_runs_of_the_first_alone(tmp_path):
+    """Each says at its start whether another one works in the same folder; one that has ended does not count."""
+    says = "import sys, app; print('shared', app._shared(sys.argv[1]), flush=True); sys.stdin.read()"
+
+    def start():
+        p = subprocess.Popen([sys.executable, "-c", says, str(tmp_path / "og")], cwd=Path(Config.__file__).parents[2],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        return p, next(line for line in p.stdout if line.startswith("shared")).strip()
+
+    first, alone = start()
+    second, with_first = start()
+    first.kill()
+    first.wait()
+    third, with_second = start()                # the first has gone, and the second still works
+    for p in (second, third):
+        p.kill()
+        p.wait()
+    fourth, after_all = start()
+    fourth.kill()
+    fourth.wait()
+    assert (alone, with_first, with_second, after_all) == ("shared False", "shared True", "shared True", "shared False")
+
+
+def test_only_the_folders_of_other_muiogos_are_left_alone(world, monkeypatch):
+    import app
+    ended = []
+    for owner, name in ((app.InstallJob, "reconcile_interrupted_jobs"), (app.OGCoreCase, "migrate_flat_cases"), (app.RunJob, "reconcile_interrupted_runs"),
+                        (app.LinkJob, "reconcile_interrupted_job"), (app.ClewsInstallJob, "reconcile_interrupted_jobs")):
+        def step(what=f"{owner.__name__}.{name}"):
+            ended.append(what)
+        step.__qualname__ = name
+        monkeypatch.setattr(owner, name, step)
+    monkeypatch.setattr(app, "_shared", lambda folder: folder == Config.OGC_DATA_STORAGE)
+    app._end_what_was_left_behind()
+    assert ended == ["LinkJob.reconcile_interrupted_job", "ClewsInstallJob.reconcile_interrupted_jobs"]
+
+
 def test_a_run_that_fails_says_what_the_linker_said(world, client):
     post(client, "simulate", case="Open_linked", clews="PLAN_L", name="broken")
     job = finished(client)
