@@ -125,6 +125,9 @@ _FAILURE_MARKERS = (
 )
 
 
+_IMPORT_CHECK_RE = re.compile(r"\bimport \w+ failed\b")
+
+
 def summarize_failure(lines):
     """Pull the meaningful failure reason out of captured installer output.
 
@@ -500,7 +503,11 @@ class Installer:
             return _fresh_fail("Cancelled by user.")
         if reason == "timeout":
             return _fresh_fail("Install timed out and was stopped.")
-        if rc != 0:
+        # OG-Core's Windows installer ends with an import check that takes any message
+        # Python prints for a failure. When only that check failed, the import below decides.
+        if rc != 0 and any(_IMPORT_CHECK_RE.search(line) for line in captured):
+            log("The installer's import check failed; MUIOGO checks the model itself.")
+        elif rc != 0:
             summary = summarize_failure(captured)
             message = (
                 f"Installer failed (exit {rc}): {summary}"
