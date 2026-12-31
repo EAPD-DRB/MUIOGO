@@ -127,7 +127,7 @@ def show(results, out_dir) -> str:
     if none:
         print(f"Adds nothing in this scenario: {', '.join(none)}")
     more = 100 * (connections.adults_ratio(full)[marks[-1] - start] - 1) if full.extras.get("health_shock") else 0.0
-    print("Each channel is measured on top of the ones above it. Amounts are per adult"
+    print("Each channel is measured on top of the ones above it. Amounts are of the whole country"
           + (f"; cleaner air changes the number of adults by {more:+.3f}% by {marks[-1]}" if more else ""))
     path = os.path.join(out_dir, "each_channel.csv")
     with open(path, "w", newline="", encoding="utf-8") as f:
