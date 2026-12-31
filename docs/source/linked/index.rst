@@ -54,6 +54,14 @@ both use the whole computer.
 
 **Check:** the results page says that the two models agree.
 
+Some figures have shaded years. In these years OG-Core changes public services
+to bring public debt back to its long-run target, with and without the
+scenario. The first years show what the scenario does; the shaded years show
+that repair as well. The line under the figures gives its size.
+
+If you stop a run while CLEWS solves, that one solve still finishes. A new run
+can start a few minutes later.
+
 3. Find, compare and share scenarios
 ------------------------------------
 
