@@ -417,8 +417,7 @@ def simulate(args, *, solve_reform=None):
     """``oglink simulate``."""
     from .writeback import find_case
     s = asked(args)
-    if s.policy_run and not args.dry_run:
-        _solve_if_new(s, args, find_case(s.case, args.datastorage))
+    _solve_if_needed(s, args, find_case(s.case, args.datastorage))
     found = check(s, datastorage=args.datastorage)
     if not os.path.isdir(_baseline(found, args)):
         found.problems.append(fix(f"the solved economy that {s.case} was connected to is not on this computer: {_baseline(found, args)}",
@@ -437,8 +436,6 @@ def simulate(args, *, solve_reform=None):
     repeated = s.before and s.before.get("name") == s.name and not s.changed
     if card.is_file() and not (args.replace or repeated):
         raise ValueError(fix(f"{s.case} holds the scenario {clews_case.read_json(card)['name']!r}, which has the same folder name", "give this one another --name, or add --replace"))
-    if not is_running(args.muiogo_url):
-        raise ValueError(fix(f"MUIOGO does not answer at {args.muiogo_url}, and it solves CLEWS", "start MUIOGO, or give its address with --muiogo-url"))
     out.mkdir(parents=True, exist_ok=True)
     began = time.monotonic()
     args = argparse.Namespace(**{**vars(args), "og_baseline": _baseline(found, args), "og_reform": s.og_reform, "country": found.record["country"],
@@ -500,15 +497,24 @@ def _keep_plan(s, args, found, end) -> str:
     return s.slug
 
 
-def _solve_if_new(s, args, case_dir) -> None:
-    """A policy that was made in MUIOGO and never solved is solved now, as its Run button does."""
-    run = run_named(case_dir, s.policy_run)
-    csv_dir = case_dir / "res" / run / "csv"
-    if csv_dir.is_dir() and any(csv_dir.iterdir()):
+def _solve_if_needed(s, args, case_dir) -> None:
+    """The base run and the policy have the results of their inputs as they are in MUIOGO now. --dry-run only says what would be solved."""
+    record = linked.read(case_dir)
+    if not args.dry_run:
+        linked.need_muiogo(args.muiogo_url)
+    elif not is_running(args.muiogo_url):
         return
-    linked.read(case_dir)
-    print(f"CLEWS solves {run}, which has no results yet ...", flush=True)
-    solve_run(args.muiogo_url, s.case, run, args.solver)
+    base = record["base_run"]
+    for run in dict.fromkeys((base, run_named(case_dir, s.policy_run) if s.policy_run else base)):
+        if linked.solved_as_it_is(args.muiogo_url, case_dir, run):
+            continue
+        if run == base and linked.mark_of_inputs(case_dir / "res" / run / "csv") != record["base_run_mark"]:
+            continue                                                            # check() says what to do about it
+        if args.dry_run:
+            print(f"{run} was not solved yet, or changed since. Without --dry-run, CLEWS solves it first.")
+        else:
+            print(f"CLEWS solves {run}: it was not solved yet, or changed since ...", flush=True)
+            solve_run(args.muiogo_url, s.case, run, args.solver)
 
 
 def add_command(sub):

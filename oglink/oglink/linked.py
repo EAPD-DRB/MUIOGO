@@ -35,7 +35,13 @@ from . import (
     runtime,
 )
 from .fixes import command, fix, noted
-from .muiogo_client import apply_via_muiogo, delete_run, is_running
+from .muiogo_client import (
+    apply_via_muiogo,
+    delete_run,
+    is_running,
+    solve_run,
+    write_inputs,
+)
 
 FILE = "linked.json"
 ENDING = "_LINKED"
@@ -55,9 +61,43 @@ def read(case_dir) -> dict:
 
 def mark_of_inputs(csv_dir) -> str:
     """The same text for the same values that the solver got, whatever their order in the file."""
-    tables = clews_costs.read_inputs(clews_costs.run_inputs_file(str(csv_dir)), None)
-    rows = sorted(f"{name} {key} {v!r}" for name, (default, values) in tables.items() for key, v in values.items() if v != default)
+    return _mark(clews_costs.run_inputs_file(str(csv_dir)))
+
+
+WORKED_OUT = {"CapitalRecoveryFactor", "PvAnnuity"}     # MUIOGO adds these two to the inputs when it solves
+
+
+def _mark(path) -> str:
+    rows = sorted(f"{name} {key} {v!r}" for name, (default, values) in clews_costs.read_inputs(str(path), None).items() if name not in WORKED_OUT
+                  for key, v in values.items() if v != default)
     return hashlib.sha256("\n".join(rows).encode()).hexdigest()[:16]
+
+
+def solved_as_it_is(url, case_dir, run) -> bool:
+    """Whether the results of a run belong to its inputs as they are in MUIOGO now. MUIOGO deletes the results when it starts to solve, and
+    keeps what it solves in data_processed.txt; a run that came without that file was solved with the data.txt it came with."""
+    folder = Path(case_dir) / "res" / run
+    now, kept = folder / clews_costs.RUN_INPUTS, folder / "data_processed.txt"
+    solved = next((f.read_bytes() for f in (kept, now) if f.is_file()), None)
+    was = solved and _mark(kept if kept.is_file() else now)
+    write_inputs(url, Path(case_dir).name, run)
+    if was == _mark(now):
+        return (folder / "csv").is_dir() and any((folder / "csv").iterdir())
+    if solved and not kept.is_file():
+        kept.write_bytes(solved)            # until it is solved again, the results still belong to these
+    return False
+
+
+def solve_if_needed(args, case_dir, run) -> None:
+    """Solves a run that has no results, or results of other inputs than it has now."""
+    if not solved_as_it_is(args.muiogo_url, case_dir, run):
+        print(f"CLEWS solves {run}: it was not solved yet, or changed since ...", flush=True)
+        solve_run(args.muiogo_url, Path(case_dir).name, run, args.solver)
+
+
+def need_muiogo(url) -> None:
+    if not is_running(url):
+        raise ValueError(fix(f"MUIOGO does not answer at {url}, and it solves CLEWS", "start MUIOGO, or give its address with --muiogo-url"))
 
 
 ADDED_LATER = {"tG1", "budget_balance", "debt_rule"}     # tables a newer link reads too: with them in the mark, older records would fit no baseline
@@ -221,6 +261,9 @@ def connect(args):
         raise ValueError(fix(f"no results in {missing}", "solve these runs in MUIOGO first; the link reads from them which equipment costs money"))
     if (case_dir.parent / name).exists():
         raise ValueError(fix(f"there is a case {name} already, and it can hold policies that somebody made", "choose another --name"))
+    need_muiogo(args.muiogo_url)
+    for r in (base, *policies):
+        solve_if_needed(args, case_dir, r)
     country = clews_parts.with_its_grid(country, csv_dirs[0])
     c = replace(country, scenario=replace(country.scenario, base_dir=csv_dirs[0], reform_dir=csv_dirs[0]))
     clews_parts.look(c).require()
@@ -230,8 +273,6 @@ def connect(args):
     connections.electricity_uses(c.use_map, uses, electricity)
     connections.industries_behind(c.use_map, uses, industries, len(industries or [1]))
     shared, own = match.layers(case_dir, base, policies)
-    if not is_running(args.muiogo_url):
-        raise ValueError(fix(f"MUIOGO does not answer at {args.muiogo_url}, and it solves CLEWS", "start MUIOGO, or give its address with --muiogo-url"))
     out = Path(args.out).resolve() / name
     out.mkdir(parents=True, exist_ok=True)
 

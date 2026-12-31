@@ -59,9 +59,9 @@ Make a policy in the linked case in MUIOGO, or solve a reform with the OG model'
 python -m oglink simulate --case Philippines_v36_linked --clews "Coal phase-out" --og <OUTPUT_REFORM folder>
 ```
 
-- `--clews` takes a run or the name of a scenario. A run without results is solved first.
+- `--clews` takes a run or the name of a scenario. A run without results, or one that was changed since it was solved, is solved first.
 - Customers pay the extra cost unless `--budget-pays` says otherwise. A carbon price needs `--carbon-money`: who gets it.
-- `--dry-run` says what happens in each model and what is missing. It solves nothing.
+- `--dry-run` says what happens in each model, what is missing, and which runs would be solved again. It solves nothing.
 
 The two models are then solved in turn until they agree.
 

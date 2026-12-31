@@ -54,9 +54,14 @@ def _ask(base_url, action, body, timeout_s):
     return said
 
 
+def write_inputs(base_url, case, run, timeout_s=600):
+    """MUIOGO writes the inputs of a run, as the case is now, in the run's data.txt."""
+    return _ask(base_url, "generateDataFile", {"casename": case, "caserunname": run}, timeout_s)
+
+
 def solve_run(base_url, case, run, solver="CBC", timeout_s=21600):
     """What the Run button in MUIOGO does."""
-    _ask(base_url, "generateDataFile", {"casename": case, "caserunname": run}, timeout_s)
+    write_inputs(base_url, case, run, timeout_s)
     return _ask(base_url, "run", {"casename": case, "caserunname": run, "solver": solver}, timeout_s)
 
 
