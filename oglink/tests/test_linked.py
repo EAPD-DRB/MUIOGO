@@ -364,6 +364,7 @@ def test_only_the_last_round_keeps_the_large_files(land):
         (p / "TPI").mkdir(parents=True)
         for name in ("model_params.pkl", "TPI/TPI_vars.pkl", "reform_solution.npz"):
             (p / name).write_text("x")
+    (out / "each_channel/each_channel.csv").write_text("a table beside the steps")
     go(land, "--case", "Land_linked", "--clews", "LATER", "--name", "Small")
     assert [(p / "model_params.pkl").exists() for p in parts] == [False, True, False] and all((p / "reform_solution.npz").exists() for p in parts)
 

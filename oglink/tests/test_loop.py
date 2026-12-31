@@ -90,11 +90,18 @@ def test_what_each_channel_adds_comes_once_and_after_the_models_agree(models, mo
     asked, rounds = [], []
     one_pass = cli.run_pass
     monkeypatch.setattr(cli, "run_pass", lambda args, **how: rounds.append(args.each_channel) or one_pass(args, **how))
-    monkeypatch.setattr(each_channel, "run", lambda ctx, prebuilt, solve, folder: asked.append((prebuilt, folder)) or "steps")
+    during = []
+
+    def run(ctx, prebuilt, solve, folder, tell):
+        tell("2 of 5")
+        during.append(page(models))
+        return asked.append((prebuilt, folder)) or "steps"
+    monkeypatch.setattr(each_channel, "run", run)
     monkeypatch.setattr(each_channel, "show", lambda results, folder: asked.append((results, folder)))
     go(models, "--each-channel")
     folder = str(models.out / "each_channel")
     assert asked == [("baseline", folder), ("steps", folder)] and rounds == [False, False]
+    assert during[0]["after"].endswith("what each connection adds (2 of 5)") and during[0]["outcome"] == "settled" and page(models)["after"] is None
 
 
 def test_every_plan_starts_from_the_policy_run_itself(models):

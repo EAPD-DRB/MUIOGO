@@ -104,7 +104,7 @@ function draw() {
   put("big", S.outcome === "settled" ? "\u2713 The models agree" : S.outcome ? "Stopped" : last ? "Not in agreement yet" : "Round 1");
   put("goal", last ? `Demand is up to ${pct(size(last))} ${last.gap > 0 ? "above" : "below"} the CLEWS plan. Goal: under ${S.limit}%.` : "Does the CLEWS plan fit demand?");
   if (last) $("goal").title = `Largest for ${last.use}, ${last.year}`;
-  $("why").hidden = !S.outcome || S.outcome === "settled"; put("why", S.message || ""); $("busy").hidden = !!S.outcome;
+  put("why", S.after ? S.after + "." : S.message || ""); $("why").hidden = !$("why").textContent; $("busy").hidden = !!S.outcome;
   chart(done);
   flow(n);
 }
@@ -114,10 +114,11 @@ function tick() {
   put("doing", quiet > 60 ? `No news for ${span(quiet)}. The run may have stopped.` : (DOING[S.step] || "Getting ready") + (live.stage ? ": " + live.stage : ""));
   put("time", span(now - S.step_started) + (last ? `, last time ${span(last)}` : "")); $("fill").style.width = 100 * (live.part || 0) + "%";
 }
-window.oglinkLoop = data => { S = data; const news = JSON.stringify([S.rounds, S.outcome]); if (news !== drawn) { drawn = news; draw(); } tick(); };
-function ask() { const t = document.createElement("script"); t.src = "loop_data.js?" + Date.now(); t.onload = t.onerror = () => { t.remove(); if (!(S && S.outcome)) setTimeout(ask, 1000); }; document.head.append(t); }
+window.oglinkLoop = data => { S = data; const news = JSON.stringify([S.rounds, S.outcome, S.after]); if (news !== drawn) { drawn = news; draw(); } tick(); };
+const over = () => S && S.outcome && !S.after;
+function ask() { const t = document.createElement("script"); t.src = "loop_data.js?" + Date.now(); t.onload = t.onerror = () => { t.remove(); if (!over()) setTimeout(ask, 1000); }; document.head.append(t); }
 addEventListener("message", e => { if (e.source === parent && e.data && e.data.oglinkLoop) window.oglinkLoop(e.data.oglinkLoop); });    // from a page that shows this one in a frame that may not ask
-if (S) window.oglinkLoop(S); setInterval(tick, 1000); if (!(S && S.outcome)) ask();
+if (S) window.oglinkLoop(S); setInterval(tick, 1000); if (!over()) ask();
 </script>
 </body>
 </html>

@@ -228,6 +228,9 @@ def _clews_stage(folder, since):
 
 # --- the loop -----------------------------------------------------------------------------------------------
 
+MEASURES = "Now measuring what each connection adds"
+
+
 def run_loop(args, *, solve_reform=None):
     """``solve_reform`` replaces the link's own OG solve (runtime.solve_reform)."""
     from . import cli, runtime
@@ -336,15 +339,20 @@ def run_loop(args, *, solve_reform=None):
         page.finish("stopped", "Somebody stopped the run." if isinstance(exc, KeyboardInterrupt) else str(exc) or type(exc).__name__)
         _save(out, record)
         raise
-    page.finish("settled", None)
+    more = getattr(args, "each_channel", False)
+    page.finish("settled", None, more and MEASURES)
     record["use_these"] = record["rounds"][-1]
     _save(out, record)
     print(f"\nThe two models agree after round {k}: {in_words(size, use, year)}. Use together\n"
           f"  the economy:  {folder / args.experiment}\n  the CLEWS plan: {plan}\n  the page:     {page.path}")
-    if getattr(args, "each_channel", False):
+    if more:
         from . import each_channel
         solve = solve_reform or partial(runtime.solve_reform, cfg=runtime.config(args))
-        each_channel.show(each_channel.run(ctx, kept["it"], solve, str(out / "each_channel")), str(out / "each_channel"))
+        try:
+            each_channel.show(each_channel.run(ctx, kept["it"], solve, str(out / "each_channel"), tell=lambda at: page.then(f"{MEASURES} ({at})")),
+                              str(out / "each_channel"))
+        finally:
+            page.then(None)
     return record
 
 

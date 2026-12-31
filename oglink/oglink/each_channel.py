@@ -26,9 +26,9 @@ def _inputs(ctx, baseline_arrays):
             health and {k: np.asarray(v).tolist() for k, v in health.items()})
 
 
-def run(full, prebuilt, solve_reform, out_dir, *, seconds=None) -> list:
+def run(full, prebuilt, solve_reform, out_dir, *, seconds=None, tell=None) -> list:
     """Solve the steps. ``full`` is the solved run with all channels, ``prebuilt`` the baseline it used. Returns
-    [(channel, ctx)], the full run last. A step that does not solve is said and does not stop the others."""
+    [(channel, ctx)], the full run last. ``tell`` hears "2 of 5" before each solve. A step that does not solve is said and does not stop the others."""
     _, _, base_dir, arrays = prebuilt
     steps, sent = [], [(_inputs(full, arrays), full)]
     if full.og_base is not None and full.og_base is not prebuilt[0]:    # the user's own OG reform comes first, without the link
@@ -59,6 +59,8 @@ def run(full, prebuilt, solve_reform, out_dir, *, seconds=None) -> list:
           + (f", about {seconds:,.0f} seconds each" if seconds and new else ""), flush=True)
     for i, (name, ctx) in enumerate(new, 1):
         print(f"  {i} of {len(new)}: + {name}", flush=True)
+        if tell:
+            tell(f"{i} of {len(new)}")
         folder = os.path.join(out_dir, name)
         try:
             with open(os.path.join(folder, "step.log"), "a", encoding="utf-8") as log, contextlib.redirect_stdout(log):

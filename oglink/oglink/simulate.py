@@ -457,9 +457,12 @@ def simulate(args, *, solve_reform=None):
 
 def _make_smaller(out, last) -> None:
     """OG-Core's own files of the steps on the way: 120 MB each, and their numbers are in reform_solution.npz. The last round keeps them."""
-    for folder in [*(out / f"round{k}/coupled/reform" for k in range(1, last)), *(out / "each_channel").glob("*")]:
+    for folder in [*(out / f"round{k}/coupled/reform" for k in range(1, last)), *(p for p in (out / "each_channel").glob("*") if p.is_dir())]:
         for name in ("model_params.pkl", "TPI/TPI_vars.pkl", "SS/SS_vars.pkl"):
-            (folder / name).unlink(missing_ok=True)
+            try:
+                (folder / name).unlink(missing_ok=True)
+            except OSError as exc:              # the scenario is finished and kept: a large file more does not matter
+                print(f"  {folder / name} stays: {exc.strerror}")
 
 
 def _keep_plan(s, args, found, end) -> str:

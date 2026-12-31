@@ -32,7 +32,7 @@ class Page:
         self.folder.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self.state = {**about, "started": time.time(), "step": None, "step_started": time.time(), "live": {}, "took": {},
-                      "rounds": [], "outcome": None, "message": None}
+                      "rounds": [], "outcome": None, "message": None, "after": None}
         self._write()
         self._write_page()
 
@@ -64,9 +64,16 @@ class Page:
             self.state["rounds"][-1].update(found, done=True)
         self._write()
 
-    def finish(self, outcome, message):
+    def then(self, words):
+        """What the run still does after the models agree, or None."""
         with self._lock:
-            self.state.update(outcome=outcome, message=message, live={})
+            self.state["after"] = words
+        self._write()
+        self._write_page()
+
+    def finish(self, outcome, message, after=None):
+        with self._lock:
+            self.state.update(outcome=outcome, message=message, after=after or None, live={})
         self._write()
         self._write_page()
 
