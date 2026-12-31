@@ -12,8 +12,11 @@ change, and a linked case is never made again over an old one: it holds the poli
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import hashlib
+import io
+import itertools
 import json
 import os
 from dataclasses import replace
@@ -31,7 +34,7 @@ from . import (
     registry,
     runtime,
 )
-from .fixes import fix
+from .fixes import fix, noted
 from .muiogo_client import apply_via_muiogo, delete_run, is_running
 
 FILE = "linked.json"
@@ -57,13 +60,16 @@ def mark_of_inputs(csv_dir) -> str:
     return hashlib.sha256("\n".join(rows).encode()).hexdigest()[:16]
 
 
+ADDED_LATER = {"tG1", "budget_balance", "debt_rule"}     # tables a newer link reads too: with them in the mark, older records would fit no baseline
+
+
 def mark_of_baseline(folder) -> dict:
     """What an OG baseline is known by: its settings and its solution, as the link reads them. ``exact`` is the same text for the same digits.
     ``sizes`` has two sums for every table, so that the same economy, solved again, is known too (same_economy)."""
     h, sizes = hashlib.sha256(), {}
     for name in ("baseline_params.npz", "baseline_solution.npz"):
         with np.load(os.path.join(folder, name), allow_pickle=False) as z:
-            for k in sorted(z.files):
+            for k in sorted(set(z.files) - ADDED_LATER):
                 h.update(k.encode() + str(z[k].dtype).encode() + str(z[k].shape).encode() + z[k].tobytes())
                 if k == "resource_constraint_error":            # what the solver leaves over, close to zero: noise
                     continue
@@ -230,7 +236,13 @@ def connect(args):
     out.mkdir(parents=True, exist_ok=True)
 
     baseline = runtime.export_baseline(country, str(out), runtime.RunnerConfig(num_workers=args.workers, og_baseline_run=args.og_baseline))
-    growth = growth_in_both(country, csv_dirs[0], baseline)
+    said = io.StringIO()
+    with noted() as notes, contextlib.redirect_stdout(said):
+        growth = growth_in_both(country, csv_dirs[0], baseline)
+    text = said.getvalue()
+    for advice in (n for n in notes if n.startswith("CLEWS chose its plants")):          # that is what this command does
+        text = text.replace(f"  [check] {advice}\n", "")
+    print(text, end="")
     tell_growth(growth)
     rates = match.rates_for(country, [csv_dirs[0], *(csv_dirs[1:] or csv_dirs[:1])], baseline)
     changes, kept = match.rate_changes(case_dir, base, policies, rates, shared)
@@ -242,13 +254,13 @@ def connect(args):
         changes = [{"group": "DiscountRateIdv", "code": t, "value": rates[t], "scenario": shared}]
     start = int(country.scenario.og_start_year)
     past = sorted(y for y in clews_case.read_case_years(case_dir) if y < start)
-    made = {}
+    made, step, steps = {}, itertools.count(1), 1 + bool(past) + len(policies)
 
     def solve(run, wanted, **options):
         patch = {"source": f"oglink connect, prices of the OG baseline {os.path.abspath(args.og_baseline)}", "case": args.case, "changes": wanted}
         with open(out / f"connect_{run}.json", "w", encoding="utf-8") as f:
             json.dump(patch, f, indent=1)
-        print(f"CLEWS solves {run} in {name} ({len(wanted):,} values) ...", flush=True)
+        print(f"CLEWS solves {run}, {next(step)} of {steps} ...", flush=True)
         made[run] = apply_via_muiogo(patch, run, base_url=args.muiogo_url, solver=args.solver, copy_name=name, caserun_name=run + ENDING,
                                      **options)["csv_dir"]
         return made[run]

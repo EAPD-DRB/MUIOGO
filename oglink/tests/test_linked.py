@@ -20,6 +20,7 @@ from oglink import (
     runtime,
     simulate,
 )
+from oglink.fixes import fix, note
 
 TECHS, LAYERS = ("PLANT", "WIRE", "CAR"), {"SC_0": "BASE", "GREEN": "Green power", "EARLY": "Early start"}
 RUNS = {"NOW": ["SC_0"], "OLD": ["SC_0"], "LATER": ["SC_0", "GREEN"], "SOONER": ["SC_0", "EARLY"]}
@@ -108,6 +109,7 @@ def land(tmp_path, monkeypatch):
         changes = {"cit_rate": 0.2} if cfg.og_reform_run else json.loads(Path(cfg.og_changes).read_text()) if cfg.og_changes else None
         if changes:
             (to / "og_changes.json").write_text(json.dumps(changes))
+            (to / "og_changes_in_words.json").write_text(json.dumps([f"{k} is now {v}" for k, v in changes.items()]))
         return None, None, str(to), None
 
     def run_loop(args, solve_reform=None):
@@ -168,6 +170,19 @@ def test_growth_compares_the_same_things(tmp_path):
     rows = {what: (clews, og) for what, clews, og in d["rows"]}
     assert (d["from"], d["to"]) == (2025, 2026) and {"the power sector, in dollars", "electricity, all of it", "electricity in homes"} <= set(rows)
     assert all(clews == 1.0 for clews, _ in rows.values())                  # the toy's CLEWS run is the same every year
+
+
+def test_connect_counts_its_steps_and_gives_no_advice_to_do_what_it_does(land, capsys, monkeypatch):
+    def growth(*a):
+        note(fix("CLEWS chose its plants with an interest rate of 5.0% a year", "python -m oglink match"))
+        note(fix("another thing", "look at it"))
+        return {"from": 2025, "to": 2026, "rows": [["Factories", 1.0, 1.5]]}
+    monkeypatch.setattr(linked, "growth_in_both", growth)
+    connect(land)
+    said = capsys.readouterr().out
+    steps = [x for x in said.splitlines() if x.startswith("CLEWS solves")]
+    assert steps and all(x.endswith(f"{i} of {len(steps)} ...") for i, x in enumerate(steps, 1))
+    assert "oglink match" not in said and "chose its plants" not in said and "[check] another thing" in said
 
 
 def test_growth_far_apart_is_shown_and_kept_and_changes_nothing(land, capsys):
@@ -243,6 +258,17 @@ def test_a_file_repeats_the_scenario_without_the_reforms_script(land, capsys):
     land.answer = 0.7
     go(land, "--from", file, "--name", "Other answer")
     assert "The answer is NOT the one in the file. Largest difference: GDP, 0.20 points in 2025" in capsys.readouterr().out
+
+
+def test_a_scenario_says_what_the_reform_changes_and_not_where_it_is(land):
+    for file in (first(land), _again(land)):
+        words = json.loads(Path(file).read_text())["in_words"]["In the economy"]
+        assert words[0] == "Your reform of the OG model comes first: cit_rate is now 0.2. What CLEWS sends goes on top of it."
+
+
+def _again(land):
+    go(land, "--from", "First", "--name", "Again")
+    return land.out / "again/scenario.json"
 
 
 def test_another_option_changes_that_one_part(land, capsys):
@@ -387,6 +413,15 @@ def test_a_case_brings_its_scenarios_to_another_computer(land, tmp_path):
     assert {d["name"] for d in listed(land)} == {"First", "Again"}
 
 
+def test_a_scenario_that_came_with_the_case_is_not_replaced_by_another(land, tmp_path):
+    first(land)
+    land.out.rename(tmp_path / "gone")
+    with pytest.raises((ValueError, SystemExit), match="holds the scenario 'First'"):
+        go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "FIRST")
+    go(land, "--from", "First")                                                 # the same one again is no other
+    go(land, "--case", "Land_linked", "--clews", "SOONER", "--name", "FIRST", "--replace")
+
+
 def test_a_scenario_is_repeated_by_its_name(land, capsys):
     first(land)
     go(land, "--from", "First", "--name", "Again")
@@ -409,4 +444,7 @@ def test_the_same_economy_solved_again_is_known_and_another_one_is_not(tmp_path)
     first = mark("first")
     assert linked.same_economy(first, mark("again", again=1e-6))
     assert not any(linked.same_economy(first, m) for m in (mark("share", alpha=1.001), mark("order", turned=True), mark("form", tax="HSV")))
+    later = tmp_path / "first/baseline_params.npz"                                  # a newer link writes more tables of the same baseline
+    np.savez(later, **dict(np.load(later)), tG1=np.array(3.0), budget_balance=np.array(0.0))
+    assert linked.mark_of_baseline(tmp_path / "first")["exact"] == first["exact"]
     assert linked.same_economy(first["exact"], first) and not linked.same_economy("0" * 16, first) and not linked.same_economy(None, first)

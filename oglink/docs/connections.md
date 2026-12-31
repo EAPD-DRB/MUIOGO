@@ -3,6 +3,8 @@
 CLEWS finds the cheapest way to serve every final use of energy, land and water. OG-Core works out how
 people, firms and the government react. Nine connections join them. Six go into the economy, three go back.
 
+![Map of the nine connections between CLEWS and OG-Core: what crosses, and what it changes on the other side](figures/how-clews-and-og-core-connect.svg)
+
 | | Connection | From → to | What it says | What moves in the other model | Function |
 |---|---|---|---|---|---|
 | 1 | Cost of supply | CLEWS → economy | Each final use costs more or less to serve | productivity `Z` of the industry behind that use | `connections.service_costs` |

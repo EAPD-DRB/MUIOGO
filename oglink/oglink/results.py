@@ -67,8 +67,9 @@ class Saved:
         self.good = m["concordance"].get("energy_good_index")
         n = len(self.years)
         params = np.load(cache.parent / "baseline_params.npz", allow_pickle=False)
-        rule = int(params["tG1"]) if "tG1" in params.files and not params["budget_balance"] else 0
-        self.since = self.start + rule if 0 < rule < n else None        # the debt rule of the economy works from this year on
+        reform = cache.parent / "start_params.npz"                      # the economy with the user's own reform in it, when there is one
+        self.rule = [_first_year_of_rule(x, self.start, self.last) for x in (params, np.load(reform, allow_pickle=False) if reform.is_file() else params)]
+        self.since = min((y for y in self.rule if y), default=None)     # the debt rule of the economy works from this year on
         before = np.ravel(params["g_n"])
         grow = (1.0 + np.ravel(self.r["g_n"])[:n - 1]) / (1.0 + before[:n - 1]) if "g_n" in self.r else np.ones(n - 1)
         self.adults = np.concatenate([[1.0], np.cumprod(grow)])
@@ -89,6 +90,14 @@ class Saved:
     def sent(self, channel, key, times=0.001) -> list:
         by = self.said.get(channel, {}).get(key) or {}
         return [[int(y), round(times * v, 5)] for y, v in sorted(by.items()) if int(y) <= self.last]
+
+
+def _first_year_of_rule(params, start, last):
+    """The year from which public services follow the debt, or None: not before the last year, or a budget in balance every year."""
+    if "tG1" not in params.files or params["budget_balance"]:
+        return None
+    year = start + max(int(params["tG1"]), 1)               # OG-Core takes the first year as it is
+    return year if year <= last else None
 
 
 def _biggest(series, most=3) -> list:
@@ -243,7 +252,10 @@ def debt_rule(s) -> str:
     """How far the later years rest on the rule that brings public debt back to its target, in words."""
     if not s.since:
         return ""
-    says = f"From {s.since} (shaded) the economy model changes public services every year to bring public debt back to its target, with the scenario and without it."
+    without, scenario = s.rule
+    who = ("with the scenario and without it" if without == scenario else "only with the scenario" if not without else "only without the scenario" if not scenario
+           else f"from {scenario} with the scenario and from {without} without it")
+    says = f"From {s.since} (shaded) the economy model changes public services every year to bring public debt back to its target, {who}."
     if "debt_rule" not in s.r or "debt_rule" not in s.b:
         return says
     year = max((y for y in s.years if y % 10 == 0 and y >= s.since), default=s.last)

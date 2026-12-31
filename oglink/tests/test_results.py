@@ -112,6 +112,15 @@ def test_an_economy_without_a_debt_rule_marks_nothing(folder):
     assert d["debt_rule"] == "" and not any("since" in f for f in d["main"])
 
 
+def test_a_reform_can_change_the_debt_rule_itself(folder):
+    params = next(folder.glob("_og_baseline_cache/*/baseline_params.npz"))
+    for rule, balance, since, says in ((1.0, 0.0, 2026, "from 2026 with the scenario and from 2028 without it."), (3.0, 1.0, 2028, "only without the scenario."),
+                                       (99.0, 0.0, 2028, "only without the scenario."), (3.0, 0.0, 2028, "with the scenario and without it.")):
+        np.savez(params.with_name("start_params.npz"), g_n=np.zeros(9), tG1=np.array(rule), budget_balance=np.array(balance))
+        d = results.collect(folder)
+        assert d["main"][0]["since"] == since and says in d["debt_rule"]
+
+
 def test_electricity_is_told_by_its_source(folder):
     mix = next(f for f in results.collect(folder)["main"] if "groups" in f)
     assert mix["order"] == ["Hydro"] and mix["groups"] == [[2030, [["without", {"Hydro": pytest.approx(100.0)}], ["with", {"Hydro": pytest.approx(100.0)}]]]]

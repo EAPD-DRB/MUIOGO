@@ -187,12 +187,14 @@ def _record(found, args, baseline_dir) -> dict:
     from .country import as_entry
     from .provenance import run_versions
     s, own = found.scenario, Path(baseline_dir) / "og_changes.json"
+    policy = _short(found, own.with_name("og_changes_in_words.json"))
+    found.says["In the economy"] = _economy_in_words(s, policy.get("economy", ""))
     return {
         "name": s.name, "made": datetime.datetime.now().astimezone().isoformat(timespec="minutes"), "country": found.record["country"],
         "clews": {"case": s.case, "base_run": found.record["base_run"], "policy_run": s.policy_run, "changes": found.policy},
         "og": {"baseline": _baseline(found, args), "reform": s.og_reform or (s.before or {}).get("og", {}).get("reform"),
                "changes": clews_case.read_json(own) if own.is_file() else {}},
-        "policy": _short(found, own.with_name("og_changes_in_words.json")), "who_pays": s.choices, "in_words": found.says,
+        "policy": policy, "who_pays": s.choices, "in_words": found.says,
         "settings": {"country": as_entry(found.country), "linker": _linker(args, s), "close_enough": args.close_enough, "rounds": args.rounds,
                      "solver": args.solver},
         "started_from": {"clews_base_run": linked.mark_of_inputs(found.country.scenario.base_dir), "og_baseline": linked.mark_of_baseline(baseline_dir),
@@ -351,9 +353,12 @@ def _policy_in_words(found, change, dirs) -> list:
     return says
 
 
-def _economy_in_words(s) -> list:
+def _economy_in_words(s, reform="") -> list:
+    """``reform``: what the user's reform changes, once it is read."""
     out, pays, incentives = [], s.choices.get("budget_pays"), s.choices.get("incentives")
-    if s.og_reform:
+    if reform:
+        out.append(f"Your reform of the OG model comes first: {reform}. What CLEWS sends goes on top of it.")
+    elif s.og_reform:
         out.append(f"Your reform of the OG model comes first ({s.og_reform}). What CLEWS sends goes on top of it.")
     elif s.og_changes:
         out.append(f"The reform in the file comes first. It changes {', '.join(s.og_changes)}. What CLEWS sends goes on top of it.")
@@ -409,6 +414,10 @@ def simulate(args, *, solve_reform=None):
     kept = out / FILE
     if kept.is_file() and not args.replace:
         raise ValueError(fix(f"{out} holds the results of a scenario with this name", "give this one another --name, or add --replace"))
+    card = scenarios.cards(found.case_dir) / f"{s.slug}.json"           # a case from somebody else brings its scenarios, without their results
+    repeated = s.before and s.before.get("name") == s.name and not s.changed
+    if card.is_file() and not (args.replace or repeated):
+        raise ValueError(fix(f"{s.case} holds the scenario {clews_case.read_json(card)['name']!r}, which has the same folder name", "give this one another --name, or add --replace"))
     if not is_running(args.muiogo_url):
         raise ValueError(fix(f"MUIOGO does not answer at {args.muiogo_url}, and it solves CLEWS", "start MUIOGO, or give its address with --muiogo-url"))
     out.mkdir(parents=True, exist_ok=True)
