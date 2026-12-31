@@ -43,7 +43,6 @@ export class Routes {
             return $.get(path).then(function (html) {
                 if (version != viewVersion) return;
                 $('.osy-content').html(html);
-                localStorage.setItem('osy-pageId', pageId);
                 sessionStorage.setItem('osy-pageId', pageId);       // this tab's own: another tab may show another page
                 if (onLoad) return onLoad();
             }).catch(error => viewFailed(version, error));

@@ -20,7 +20,7 @@ SEED = r"""async ({hash, overrides}) => {
     const {default: R} = await import('/App/Controller/OGResults.js');
     document.querySelector('.osy-content').innerHTML = html;
     history.replaceState(null, '', hash || '#/OGResults');
-    localStorage.setItem('osy-pageId', 'OGResults');
+    sessionStorage.setItem('osy-pageId', 'OGResults');
     localStorage.setItem('osy-ogc-country', JSON.stringify({country_id: 'ETH', country_name: 'Ethiopia'}));
     localStorage.removeItem('osy-ogc-results-recent');
 

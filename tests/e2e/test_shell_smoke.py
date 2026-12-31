@@ -430,9 +430,17 @@ def test_ogc_adapter_matches_run_backend_contract(page, base_url):
     assert result['calls'][9]['data'] == {'casename': None}
 
 
+def test_linked_page_opens(page, base_url):
+    page.goto(f"{base_url}/#/OGLink")
+    expect(page.locator("#oglPage")).to_be_visible()
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGLink'")
+    # The two forms, or in words why the link cannot run on this computer.
+    page.wait_for_function("(document.querySelector('#oglForm')?.innerText + document.querySelector('#oglNote')?.innerText).trim().length > 40")
+
+
 def test_workspace_opening_uses_real_backend_stages(page, base_url):
     page.goto(f"{base_url}/#/OGCore")
-    page.wait_for_function("localStorage.getItem('osy-pageId') === 'OGCore'")
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGCore'")
     result = page.evaluate("""async () => {
         const { OGWorkspace } = await import(new URL('Classes/OGWorkspace.Class.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
@@ -470,7 +478,7 @@ def test_workspace_opening_uses_real_backend_stages(page, base_url):
 
 def test_workspace_opening_keeps_cases_when_one_run_read_fails(page, base_url):
     page.goto(f"{base_url}/#/OGCore")
-    page.wait_for_function("localStorage.getItem('osy-pageId') === 'OGCore'")
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGCore'")
     result = page.evaluate("""async () => {
         const { OGWorkspace } = await import(new URL('Classes/OGWorkspace.Class.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
@@ -495,7 +503,7 @@ def test_workspace_opening_keeps_cases_when_one_run_read_fails(page, base_url):
 
 def test_workspace_opening_unwinds_country_session_on_error(page, base_url):
     page.goto(f"{base_url}/#/OGCore")
-    page.wait_for_function("localStorage.getItem('osy-pageId') === 'OGCore'")
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGCore'")
     page.evaluate("""async () => {
         const { OGWorkspace } = await import(new URL('Classes/OGWorkspace.Class.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
@@ -529,7 +537,7 @@ def test_workspace_opening_unwinds_country_session_on_error(page, base_url):
 
 def test_workspace_opening_is_cancelled_when_ogcore_is_left(page, base_url):
     page.goto(f"{base_url}/#/OGCore")
-    page.wait_for_function("localStorage.getItem('osy-pageId') === 'OGCore'")
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGCore'")
     result = page.evaluate("""async () => {
         const { OGWorkspace } = await import(new URL('Classes/OGWorkspace.Class.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
@@ -555,7 +563,7 @@ def test_workspace_opening_is_cancelled_when_ogcore_is_left(page, base_url):
 
 def test_stay_in_workspace_changes_nothing(page, base_url):
     page.goto(f"{base_url}/#/OGCore")
-    page.wait_for_function("localStorage.getItem('osy-pageId') === 'OGCore'")
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGCore'")
     page.evaluate("""async () => {
         const { OGWorkspace } = await import(new URL('Classes/OGWorkspace.Class.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
@@ -581,7 +589,7 @@ def test_stay_in_workspace_changes_nothing(page, base_url):
 
 def test_workspace_exit_stay_restores_unsaved_navigation_guard(page, base_url):
     page.goto(f"{base_url}/#/OGCore")
-    page.wait_for_function("localStorage.getItem('osy-pageId') === 'OGCore'")
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGCore'")
     page.evaluate("""async () => {
         const { NavigationGuard } = await import(new URL('Classes/NavigationGuard.Class.js', location.href).href);
         const { OGWorkspace } = await import(new URL('Classes/OGWorkspace.Class.js', location.href).href);
@@ -618,7 +626,7 @@ def test_workspace_exit_stay_restores_unsaved_navigation_guard(page, base_url):
 
 def test_confirmed_workspace_exit_clears_session_and_local_state(page, base_url):
     page.goto(f"{base_url}/#/OGCore")
-    page.wait_for_function("localStorage.getItem('osy-pageId') === 'OGCore'")
+    page.wait_for_function("sessionStorage.getItem('osy-pageId') === 'OGCore'")
     page.evaluate("""async () => {
         const { OGWorkspace } = await import(new URL('Classes/OGWorkspace.Class.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
@@ -931,6 +939,7 @@ def test_create_baseline_creates_its_container_and_opens_parameters(page, base_u
                 'casename': 'Alternative baseline',
                 'country_id': 'ETH',
                 'description': 'A second policy starting point',
+                'several_industries': False,
             },
         },
         {
@@ -1067,11 +1076,11 @@ def test_parameters_page_token_also_requires_the_current_page(page, base_url):
         const { default: Parameters } = await import(
             new URL('App/Controller/OGParameters.js', location.href).href
         );
-        localStorage.setItem('osy-pageId', 'OGParameters');
+        sessionStorage.setItem('osy-pageId', 'OGParameters');
         Parameters.onLoad();
         const token = Parameters.pageID;
         const current = Parameters.isCurrent(token);
-        localStorage.setItem('osy-pageId', 'OGRuns');
+        sessionStorage.setItem('osy-pageId', 'OGRuns');
         return {current, afterNavigation: Parameters.isCurrent(token)};
     }""")
     assert result == {'current': True, 'afterNavigation': False}
@@ -1099,11 +1108,11 @@ def test_og_run_clears_clews_messages_and_late_home_is_scoped(page, base_url):
         Base.getSession = async () => await session;
         Base.getCaseStudies = async () => [];
         localStorage.setItem('osy-model', 'clews');
-        localStorage.setItem('osy-pageId', 'Home');
+        sessionStorage.setItem('osy-pageId', 'Home');
         window.location.hash = '#/OGRuns';
         Home.onLoad();
         localStorage.setItem('osy-model', 'og');
-        localStorage.setItem('osy-pageId', 'OGRuns');
+        sessionStorage.setItem('osy-pageId', 'OGRuns');
         release({session: null});
         await new Promise(resolve => setTimeout(resolve, 0));
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -1155,7 +1164,7 @@ def test_navigation_stops_unsent_run_plan(page, base_url):
         const { default: Runs } = await import(new URL('App/Controller/OGRuns.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
         localStorage.setItem('osy-ogc-country', JSON.stringify({country_id: 'ETH', country_name: 'Ethiopia'}));
-        localStorage.setItem('osy-pageId', 'OGRuns');
+        sessionStorage.setItem('osy-pageId', 'OGRuns');
         localStorage.setItem('osy-model', 'og');
         const records = [{
             run_name: 'base', run_type: 'baseline', status: 'pending'
@@ -1203,7 +1212,7 @@ def test_run_reconstructs_and_cancels_backend_queue(page, base_url):
         const { default: Runs } = await import(new URL('App/Controller/OGRuns.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
         localStorage.setItem('osy-ogc-country', JSON.stringify({country_id: 'ETH', country_name: 'Ethiopia'}));
-        localStorage.setItem('osy-pageId', 'OGRuns');
+        sessionStorage.setItem('osy-pageId', 'OGRuns');
         localStorage.setItem('osy-model', 'og');
         Ogc.getCases = async () => [{casename: 'case-one', country_id: 'ETH'}];
         Ogc.getRuns = async () => ({runs: [{
@@ -1263,7 +1272,7 @@ def test_idle_run_monitor_stops_without_status_fanout(page, base_url):
     result = page.evaluate("""async () => {
         const { default: Runs } = await import(new URL('App/Controller/OGRuns.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
-        localStorage.setItem('osy-pageId', 'OGRuns');
+        sessionStorage.setItem('osy-pageId', 'OGRuns');
         Ogc.getCases = async () => [{casename: 'case-one', country_id: 'ETH'}];
         Ogc.getRuns = async () => ({runs: [{
             run_name: 'baseline', run_type: 'baseline', status: 'pending', reusable: false
@@ -1416,7 +1425,7 @@ def test_cached_status_error_always_reenables_run_controls(page, base_url):
         const { default: Runs } = await import(new URL('App/Controller/OGRuns.js', location.href).href);
         const { Ogc } = await import(new URL('Classes/Ogc.Class.js', location.href).href);
         localStorage.setItem('osy-ogc-country', JSON.stringify({country_id: 'ETH', country_name: 'Ethiopia'}));
-        localStorage.setItem('osy-pageId', 'OGRuns');
+        sessionStorage.setItem('osy-pageId', 'OGRuns');
         localStorage.setItem('osy-model', 'og');
         localStorage.setItem('osy-ogc-run-selection', JSON.stringify({
             casename: 'case-one', run_name: 'baseline', country_id: 'ETH'
