@@ -168,7 +168,7 @@ def test_a_scenario_runs_and_its_pages_can_be_opened(world, client):
     reform = str(world / "models/OG-XYZ/examples/Several/OUTPUT_REFORM")
     status, job = post(client, "simulate", case="Open_linked", clews="PLAN_L", og=reform, name="Both", budget_percent=50,
                        budget_pays_for="electricity in homes", budget_money="transfers", each_channel=True)
-    assert status == 200 and job["state"] == "running" and job["title"] == "running Both"
+    assert status == 200 and job["state"] == "running" and job["title"] == "running Both" and job["case"] == "Open_linked"
     job = finished(client)
     args = asked(job)
     assert args[0] == "simulate" and args[args.index("--clews") + 1] == "PLAN_L" and args[args.index("--og") + 1] == reform

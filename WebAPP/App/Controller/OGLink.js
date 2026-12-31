@@ -32,7 +32,7 @@ export default class OGLink {
             OGLink.choices = choices;
             OGLink.job = job;
             if (first && M.linkedCases(choices).length) OGLink.tab = 'scenario';
-            if (first) OGLink.forms.scenario.case = M.madeCase(job);
+            if (first) OGLink.forms.scenario.case = M.madeCase(job) || job.case;       // go on where the last run was
             if (!choices.linker.installed){
                 $('#oglLayout').hide();
                 $('#oglNote').html(`<div class="ogc-checknote ogc-checknote-warn">The link cannot run on this computer: ${esc(choices.linker.reason)}.</div>`);

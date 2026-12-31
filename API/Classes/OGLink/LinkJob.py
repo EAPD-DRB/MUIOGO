@@ -206,7 +206,7 @@ class LinkJob:
             with open(folder / "output.log", "w", encoding="utf-8") as log:
                 cls._process = subprocess.Popen(full, cwd=info["home"], env=env, stdin=subprocess.DEVNULL, stdout=log,
                                                 stderr=subprocess.STDOUT, start_new_session=True)
-            cls._state = {"command": command, "title": title, "dry": "--dry-run" in args, "started": time.time(),
+            cls._state = {"command": command, "title": title, "case": options.get("case"), "dry": "--dry-run" in args, "started": time.time(),
                           "ended": None, "code": None, "stopped": False, "pid": cls._process.pid}
             cls._keep()
             threading.Thread(target=cls._wait, args=(cls._process,), daemon=True).start()
