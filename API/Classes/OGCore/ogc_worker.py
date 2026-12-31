@@ -8,7 +8,8 @@ spawns it with the calibration's own interpreter:
 
 so it always runs under the OG-Core (and, for country runs, the country
 package) environment, never under MUIOGO's. It is the only place in the MUIOGO
-repository that imports ogcore, and it imports nothing from MUIOGO. The only
+repository that imports ogcore. From MUIOGO it takes only the accelerator
+(oglink/ogaccelerator), which solves the household problems faster. The only
 thing that crosses the process boundary is a single filesystem path: the run
 directory. Everything else is a file inside that directory. Inputs are read
 from it (run_meta.json, ogcParams.json, optional ogcTaxParams.pkl) and every
@@ -100,6 +101,7 @@ class StatusWriter:
             "country_package_version": None,
             "calibration_commit": None,
             "warm_start": None,
+            "accelerator": None,
         }
 
     def write(self, stage: str, label: str, ok=None, error=None) -> None:
@@ -402,13 +404,17 @@ def _build_parameters(run_dir: Path, meta: dict, override: dict, status: StatusW
 # ---------------------------------------------------------------------------
 
 
-def _solve(p, time_path: bool) -> None:
+def _solve(p, time_path: bool, status: StatusWriter) -> None:
     from distributed import Client
-    from ogcore.execute import runner
+
+    # The Dask processes take this path over, so the calibration's environment stays as it is.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "oglink"))
+    from ogaccelerator import last_run, runner
 
     client = Client(n_workers=_num_workers(), threads_per_worker=1)
     try:
         runner(p, time_path=time_path, client=client)
+        status.provenance["accelerator"] = dict(vars(last_run()))
     except Exception as exc:
         raise WorkerError(str(exc), 3)
     finally:
@@ -594,7 +600,7 @@ def _execute_run(run_dir: Path, status: StatusWriter) -> int:
 
     # --- solving ---
     status.write("solving", "Solving model")
-    _solve(p, time_path)
+    _solve(p, time_path, status)
 
     # --- writing_results ---
     status.write("writing_results", "Writing results")
