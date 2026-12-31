@@ -37,14 +37,14 @@ from .loop_page import HOLD, _plain
 WORKS, PARTLY, OUT, UNUSED, UNKNOWN = "works", "in part", "left out", "not used", "not checked"
 TO_OG, TO_CLEWS = "What the plan does to the economy", "What the economy does to the plan"
 CONNECTIONS = {                                             # the channel's name in a run: (direction, name for a person, what it does)
-    "service_costs": (TO_OG, "Cost of energy, food, transport", "When the plan makes a service dearer, the industry behind it needs more work and equipment. Its prices go up."),
-    "power_build": (TO_OG, "Building power plants", "New plants and lines take steel, machines and builders that the rest of the economy could use."),
-    "power_capital": (TO_OG, "Machines or workers", "Wind and solar need more equipment and fewer workers and less fuel. The electricity industry changes the same way."),
-    "who_pays": (TO_OG, "Who pays the bill", "The cost can go to customers' bills, to the government's budget, or to both."),
+    "service_costs": (TO_OG, "Cost of supply", "When the plan makes a service dearer, the industry behind it needs more work and equipment. Its prices go up."),
+    "power_build": (TO_OG, "Power plant spending", "New plants and lines take steel, machines and builders that the rest of the economy could use."),
+    "power_capital": (TO_OG, "Capital intensity", "Wind and solar need more equipment and fewer workers and less fuel. The electricity industry changes the same way."),
+    "health": (TO_OG, "Air pollution", "Less smoke means fewer deaths and fewer days lost to illness."),
     "carbon_payments": (TO_OG, "Carbon price", "A carbon price in CLEWS raises what customers pay. The government gets the money."),
-    "health": (TO_OG, "Air and health", "Less smoke means fewer deaths and fewer days lost to illness."),
-    "emit_demand": (TO_CLEWS, "How much is used", "When industries and homes grow more or less than before, CLEWS has to supply more or less."),
-    "emit_interest_rate": (TO_CLEWS, "Cost of borrowing", "When borrowing gets dearer or cheaper in the economy, so does every plant that CLEWS can build.")}
+    "who_pays": (TO_OG, "Subsidies", "The cost can go to customers' bills, to the government's budget, or to both."),
+    "emit_interest_rate": (TO_CLEWS, "Interest rate", "When borrowing gets dearer or cheaper in the economy, so does every plant that CLEWS can build."),
+    "emit_demand": (TO_CLEWS, "Production and consumption", "When industries and homes grow more or less than before, CLEWS has to supply more or less.")}
 SETTINGS, CLEWS, OG, BOTH = "settings", "CLEWS", "OG", "both"
 SMALL = 0.01                # a part of all costs in CLEWS that needs no word
 COST_OF_GDP = (0.01, 0.40)  # what CLEWS covers costs a country between these parts of its GDP. Outside them, look at the units

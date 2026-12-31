@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 
 from . import clews_io, clews_parts, experiments
 from .report import print_report
@@ -290,6 +291,9 @@ def run_pass(args, *, export_baseline=None, solve_reform=None, listen=None):
 
 def main(argv=None, *, solve_reform=None):
     """``solve_reform`` replaces the link's own OG solve (runtime.solve_reform) in ``run`` and ``loop``."""
+    for stream in (sys.stdout, sys.stderr):                     # a Windows console may lack a letter that a name or a unit has
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(prog="oglink")
     sub = ap.add_subparsers(dest="cmd")
 

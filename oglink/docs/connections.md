@@ -3,19 +3,19 @@
 CLEWS finds the cheapest way to serve every final use of energy, land and water. OG-Core works out how
 people, firms and the government react. Nine connections join them. Six go into the economy, three go back.
 
-| | Connection | Function | What moves in the other model |
-|---|---|---|---|
-| 1 | Each final use costs more or less to serve | `connections.service_costs` | productivity `Z` of the industry behind that use |
-| 2 | More power plants, less fuel | `connections.power_build` | fixed sales `fixed_exports` of the electricity industry and of home suppliers |
-| 3 | Building power plants, or running them | `connections.power_capital` | capital shares by year `gamma`, `gamma_g`, with `Z` |
-| 4 | Cleaner air | `channels.health` | death rates, and output per worker by age `e` |
-| 5 | A carbon price set in CLEWS | `connections.carbon_payments` | tax on the goods that contain the carbon `tau_c`; the money goes where the scenario says |
-| 6 | What households buy: electricity in homes | `connections.emit_demand` | `SpecifiedAnnualDemand`, `AccumulatedAnnualDemand` |
-| 7 | What industries produce: every other final use | `connections.emit_demand` | the same two |
-| 8 | The interest rate | `connections.emit_interest_rate` | `DiscountRate`, `DiscountRateIdv` |
-| 9 | Who pays: customers or the public budget | `connections.who_pays` | tax on the goods that hold the cost `tau_c`; the budget finds the money where the scenario says |
+| | Connection | From → to | What it says | What moves in the other model | Function |
+|---|---|---|---|---|---|
+| 1 | Cost of supply | CLEWS → economy | Each final use costs more or less to serve | productivity `Z` of the industry behind that use | `connections.service_costs` |
+| 2 | Power plant spending | CLEWS → economy | More power plants, less fuel | fixed sales `fixed_exports` of the electricity industry and of home suppliers | `connections.power_build` |
+| 3 | Capital intensity | CLEWS → economy | Money for building power plants, or for running them | capital shares by year `gamma`, `gamma_g`, with `Z` | `connections.power_capital` |
+| 4 | Interest rate | economy → CLEWS | What savers earn, and what equipment must earn | `DiscountRate`, `DiscountRateIdv` | `connections.emit_interest_rate` |
+| 5 | Production | economy → CLEWS | What industries produce: every use but electricity in homes | `SpecifiedAnnualDemand`, `AccumulatedAnnualDemand` | `connections.emit_demand` |
+| 6 | Consumption | economy → CLEWS | What households buy: electricity in homes | the same two | `connections.emit_demand` |
+| 7 | Air pollution | CLEWS → economy | Cleaner air | death rates, and output per worker by age `e` | `channels.health` |
+| 8 | Carbon price | CLEWS → economy | A price on carbon, set in CLEWS | tax on the goods that contain the carbon `tau_c`; the money goes where the scenario says | `connections.carbon_payments` |
+| 9 | Subsidies | CLEWS → economy | Who pays: customers or the public budget | tax on the goods that hold the cost `tau_c`; the budget finds the money where the scenario says | `connections.who_pays` |
 
-`oglink run coupled` uses all of them. 6 and 7 are one function, so the check before a run (`oglink preflight`) shows them as one line. 9 acts when the scenario names a part for the budget, 5 when CLEWS has a carbon price. What the link needs from a CLEWS model: `clews-model-checklist.md`.
+`oglink simulate` uses all of them. 5 and 6 are one function, so the check before a run (`oglink preflight`) shows them as one line. 8 acts when CLEWS has a carbon price, 9 when the scenario names a part for the budget. What the link needs from a CLEWS model: `clews-model-checklist.md`.
 
 ## The rule for money
 
@@ -32,18 +32,18 @@ Every run writes what was sent and what arrived to its record. They must match t
 
 ## What each connection assumes
 
-**1. Costs.** The industry needs the extra dollars of machines and workers for the same output, and its price rises by
+**1. Cost of supply.** The industry needs the extra dollars of machines and workers for the same output, and its price rises by
 extra dollars / the industry's sales. Nobody collects this money: it is a real cost, not a tax. Homes'
 electricity sets the rise in the electricity industry. What that industry carries to its other customers is taken
 off the other uses, in proportion to the electricity inside them, so nothing is counted twice.
 
-**2. Plants for fuel.** A policy can add 9 billion of plants and save 6 billion of fuel. Connection 1 only sees the
+**2. Power plant spending.** A policy can add 9 billion of plants and save 6 billion of fuel. Connection 1 only sees the
 3 billion difference. This connection makes the electricity industry grow by the 9 billion. The fuel no longer
 bought abroad needs fewer exports to pay for it, so other exports fall by the same amount; fuel no longer dug at
 home takes sales from the industry named in `supplier_map`. No income is added. It needs an OG model that keeps
 trade by industry (`trade_by_industry`). Without that it is skipped, and the log says so.
 
-**3. Capital or workers.** CLEWS says how much of the power sector's extra spending pays for plants and lines and how
+**3. Capital intensity.** CLEWS says how much of the power sector's extra spending pays for plants and lines and how
 much runs them. The first goes to the owners of capital, the second to workers. The industry's shares then change by
 year. Its size and its price stay as connections 1 and 2 left them.
 
@@ -61,12 +61,20 @@ CLEWS does. `oglink match` gives CLEWS the same price, so that it also chooses i
 power sector compares in the two models. A plant kept in reserve that never runs is part of the price of the electricity
 it could make.
 
-**4. Air.** Energy's share of the country's fine dust sets how much the health burden moves. Power, industry and homes each count as one source,
+**4 to 6. Back to CLEWS.** Demand = the CLEWS *base* run's demand × (policy / baseline). For electricity in homes the ratio is what
+households buy (6). For every other use, cooking fuel and private cars too, it is the output of the industry behind it (5). Both are
+totals, so a change in population moves them.
+CLEWS has two interest rates, and each gets the base run's rate + a change of its own. `DiscountRateIdv` sets what a plant
+costs a year: it follows what firms pay for equipment, by the life of each technology. `DiscountRate` weighs the years: it
+follows what savers earn. Both messages start from the base run, so a second round replaces the first. What an industry sells because CLEWS ordered it (connection 2) is not
+counted as new demand.
+
+**7. Air pollution.** Energy's share of the country's fine dust sets how much the health burden moves. Power, industry and homes each count as one source,
 whatever they burn. Fewer deaths change the
 population; fewer sick days change output per worker. Only the change in deaths is applied, to the baseline's own
 people, so the population adds up in every year.
 
-**5. Carbon price.** The payment is read from the CLEWS run, use by use, and lands on whoever buys what contains the carbon:
+**8. Carbon price.** The payment is read from the CLEWS run, use by use, and lands on whoever buys what contains the carbon:
 
 - electricity in homes: the electricity people buy;
 - fuel homes burn themselves, for cooking or in their own cars (`home_fuels`): the good they buy it as;
@@ -77,7 +85,7 @@ sales, so that part of the payment is spread evenly over what people buy. The ru
 v36: 23% in 2025). It is not a cost to the country: the same dollars go where `carbon_money` says (see "Who pays, and who
 gets the money"). The real cost of cutting carbon is already in connection 1.
 
-**9. Who pays.** A dearer plan uses the same machines, fuel and workers whoever pays for them; connections 1 to 3 carry that
+**9. Subsidies: who pays.** A dearer plan uses the same machines, fuel and workers whoever pays for them; connections 1 to 3 carry that
 and do not change. Here only money moves. Without a choice, customers pay all of it. The budget can pay in two ways:
 
 - `budget_pays`: a percentage of the extra cost of the uses a name stands for, taken together, read from CLEWS each year. In
@@ -90,14 +98,6 @@ and do not change. Here only money moves. Without a choice, customers pay all of
 The money comes off the bills of whoever buys the use, with the sales tax on it, and the budget finds the same dollars where
 `budget_money` says. OG-Core's investment tax credit is not used: the electricity industry would hold more plants than the
 CLEWS plan builds.
-
-**6 to 8. Back to CLEWS.** Demand = the CLEWS *base* run's demand × (policy / baseline). For electricity in homes the ratio is what
-households buy (6). For every other use, cooking fuel and private cars too, it is the output of the industry behind it (7). Both are
-totals, so a change in population moves them.
-CLEWS has two interest rates, and each gets the base run's rate + a change of its own. `DiscountRateIdv` sets what a plant
-costs a year: it follows what firms pay for equipment, by the life of each technology. `DiscountRate` weighs the years: it
-follows what savers earn. Both messages start from the base run, so a second round replaces the first. What an industry sells because CLEWS ordered it (connection 2) is not
-counted as new demand.
 
 After the last CLEWS year, the average of its last five years holds.
 
@@ -183,7 +183,7 @@ country well.
 | The OG model has | What works |
 |---|---|
 | one industry | nothing: the link refuses it, before anything is solved |
-| several industries, none of them electricity alone | 1, 6 and 7 (homes' electricity on the whole economy), 4, 5, 8, 9 |
+| several industries, none of them electricity alone | 1, 5 and 6 (homes' electricity on the whole economy), 4, 7, 8, 9 |
 | several industries, electricity on its own | also: homes' electricity as its own good |
 | and trade by industry | also 2 |
 | and capital shares by year (`gamma` by year and industry) | also 3, and exact prices in 1 and 2 |
@@ -205,7 +205,7 @@ python -m oglink match --country phl --case <case> --base-caserun <base run> --p
 It solves the base run first, then each policy run beside it in the copy, checks both points in the results, and prints the
 folders to use for the coupled run. A policy that has its own `Discount Rate Idv` keeps it: cheap money can be the policy.
 
-**After the coupled run: `oglink writeback`.** It sets the new demand (connections 6 and 7) and both interest rates (connection 8) in
+**After the coupled run: `oglink writeback`.** It sets the new demand (connections 5 and 6) and both interest rates (connection 4) in
 the policy's own scenario and solves again. When the policy run's demand or rates already differ from the base run's, it stops
 and asks which one is meant:
 
