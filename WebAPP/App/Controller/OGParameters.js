@@ -30,7 +30,7 @@ export default class OGParameters {
     }
 
     static isCurrent(pageID){
-        return pageID == PAGE_ID && localStorage.getItem('osy-pageId') == 'OGParameters';
+        return pageID == PAGE_ID && sessionStorage.getItem('osy-pageId') == 'OGParameters';
     }
 
     static load(pageID){

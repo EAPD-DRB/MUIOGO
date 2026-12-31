@@ -44,6 +44,7 @@ export class Routes {
                 if (version != viewVersion) return;
                 $('.osy-content').html(html);
                 localStorage.setItem('osy-pageId', pageId);
+                sessionStorage.setItem('osy-pageId', pageId);       // this tab's own: another tab may show another page
                 if (onLoad) return onLoad();
             }).catch(error => viewFailed(version, error));
         }
@@ -208,7 +209,7 @@ export class Routes {
         crossroads.addRoute('/OGRuns', function() {
             if (!requireWorkspace()) return;
             enterWorkspace();
-            let sourcePage = localStorage.getItem('osy-pageId');
+            let sourcePage = sessionStorage.getItem('osy-pageId');
             let version = beginView();
             import('../App/Controller/OGRuns.js')
             .then(OGRuns => {

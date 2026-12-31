@@ -71,7 +71,7 @@ export default class OGResults {
     }
 
     static isCurrent(pageID = OGResults.pageID){
-        return pageID == PAGE_ID && localStorage.getItem('osy-pageId') == 'OGResults' && routePath() == '/OGResults';
+        return pageID == PAGE_ID && sessionStorage.getItem('osy-pageId') == 'OGResults' && routePath() == '/OGResults';
     }
 
     static loadECharts(){

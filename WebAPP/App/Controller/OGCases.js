@@ -65,7 +65,7 @@ export default class OGCases {
     }
 
     static isCurrent(pageID){
-        return pageID == PAGE_ID && localStorage.getItem('osy-pageId') == 'OGCases';
+        return pageID == PAGE_ID && sessionStorage.getItem('osy-pageId') == 'OGCases';
     }
 
     // Load the backend case containers and present their configurations as cases.

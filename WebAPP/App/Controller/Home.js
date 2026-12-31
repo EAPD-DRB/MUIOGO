@@ -49,7 +49,7 @@ export default class Home {
         let route = (window.location.hash || '#/').split('?')[0];
         return loadID == HOME_LOAD_ID
             && localStorage.getItem('osy-model') == 'clews'
-            && localStorage.getItem('osy-pageId') == 'Home'
+            && sessionStorage.getItem('osy-pageId') == 'Home'
             && (route == '#/' || route == '#');
     }
 
