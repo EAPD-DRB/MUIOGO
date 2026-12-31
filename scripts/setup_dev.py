@@ -28,7 +28,6 @@ import hashlib
 import json
 import os
 import platform
-import re
 import secrets
 import shutil
 import subprocess
