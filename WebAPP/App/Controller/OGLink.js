@@ -66,7 +66,11 @@ export default class OGLink {
         $('#oglFrame').toggle(!!url);
         $('#oglOpen').toggle(!!url).attr('href', url || '#');
         $('#oglText').toggle(!url && !!content.text).text(content.text || '');
-        $('#oglEmpty').toggle(!url && !content.text).text(content.empty || 'Nothing to show yet. Check your two models, then connect them.');
+        let list = content.steps ? M.stepList(content.steps) : null;
+        $('#oglEmpty').toggle(!url && !content.text);
+        if (!list) $('#oglEmpty').text(content.empty || 'Nothing to show yet. Check your two models, then connect them.');
+        else if (list != OGLink.steps) $('#oglEmpty').html(list);   // drawn again only when it changed, or the wheel jumps
+        OGLink.steps = list;
         if (url && url != OGLink.shown) $('#oglFrame').attr('src', url);
         OGLink.shown = url;
         if (!url && content.text){

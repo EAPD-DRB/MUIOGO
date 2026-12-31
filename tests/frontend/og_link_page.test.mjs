@@ -92,7 +92,11 @@ test('nothing to run, a taken name, or a job that runs keep the button off', () 
 
 test('the right side shows a page, or plain words, or everything after a failure', () => {
     assert.deepEqual(M.jobView({state: 'done', page: 'a/results.html', text: 'x'}), {page: 'a/results.html'});
-    assert.ok(M.jobView({state: 'running', text: 'log'}).empty);
+    assert.deepEqual(M.jobView({state: 'running', text: 'log'}), {steps: ['Comparing the two models']});
+    let steps = M.jobView({state: 'running', text: '[og_runner] x ...\nCLEWS solves <A>, 1 of 2 ...\n  ok\nCLEWS solves B, 2 of 2 ...'}).steps;
+    assert.deepEqual(steps, ['Comparing the two models', 'CLEWS solves <A>, 1 of 2', 'CLEWS solves B, 2 of 2']);
+    let list = M.stepList(steps);
+    assert.ok(list.includes('&lt;A&gt;') && list.match(/fa-check/g).length == 2 && /ogl-now[^>]*><i class="fa fa-cog fa-spin"><\/i> CLEWS solves B/.test(list));
     assert.deepEqual(M.jobView({state: 'done', dry: true, text: '[og_runner] x\nIn CLEWS\n'}), {text: 'In CLEWS'});
     assert.deepEqual(M.jobView({state: 'failed', page: 'a.html', text: '[og_runner] x\nERROR'}), {text: '[og_runner] x\nERROR'});
     assert.deepEqual(M.jobView({state: 'none'}), {});

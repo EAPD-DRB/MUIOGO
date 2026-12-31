@@ -204,10 +204,23 @@ export function plainText(text){
     return String(text || '').split('\n').filter(line => !TECHNICAL.test(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// The linker ends the line of each slow step with "...". The last one is what it does now.
+export function steps(text){
+    let slow = plainText(text).split('\n').filter(line => / \.\.\.$/.test(line)).map(line => line.trim().slice(0, -4));
+    return ['Comparing the two models', ...slow];
+}
+
+export function stepList(all){
+    return `<ul class="ogl-steps">${all.map((step, i) => {
+        let now = i == all.length - 1;
+        return `<li${now ? ' class="ogl-now" aria-current="step"' : ''}><i class="fa fa-${now ? 'cog fa-spin' : 'check'}"></i> ${esc(step)}</li>`;
+    }).join('')}</ul><p>The result comes here when it is ready.</p>`;
+}
+
 // A page when the linker made one; else its own words. A run that failed shows everything.
 export function jobView(job){
     if (!job || job.state == 'none') return {};
     if (job.page && !job.dry && job.state != 'failed') return { page: job.page };
-    if (job.state == 'running') return { empty: 'Working on it. The result comes here when it is ready.' };
+    if (job.state == 'running') return { steps: steps(job.text) };
     return { text: job.state == 'failed' ? job.text : plainText(job.text) };
 }
