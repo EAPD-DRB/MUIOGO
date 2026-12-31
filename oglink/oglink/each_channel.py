@@ -14,7 +14,7 @@ import os
 
 import numpy as np
 
-from . import connections, experiments, framework, report, run_check, serde
+from . import connections, experiments, framework, measures, report, run_check, serde
 
 OWN_REFORM = "the OG reform alone"
 
@@ -87,9 +87,12 @@ def changes(ctx) -> dict:
     column = lambda tpi, k, i: np.asarray(tpi[k], dtype=float)[:T].reshape(T, -1)[:, i]
     out = {what: 100.0 * (column(r, k, i) / column(b, k, i) - 1.0)
            for what, k, i in wanted if i is not None and k in b and k in r}
-    if "cons_tax_revenue" in b and "cons_tax_revenue" in r:             # GDP at the prices people pay, as everywhere else
-        gdp = [column(t, "Y", 0) + column(t, "cons_tax_revenue", 0) for t in (r, b)]
-        out["GDP"] = 100.0 * (gdp[0] / gdp[1] - 1.0)
+    if all(k in t for k in ("Y_m", "p_m", "p_i", "C_i") for t in (b, r)):  # measured as everywhere else
+        tax = connections._before(ctx).tau_c
+        out["GDP"] = 100.0 * (measures.gdp(r, b, tax, T) / measures.gdp(b, b, tax, T) - 1.0)
+        if good is not None:
+            out["price homes pay for electricity"] = 100.0 * (
+                measures.price_paid(r, ctx.og_reform.tau_c, good, T) / measures.price_paid(b, tax, good, T) - 1.0)
     return out
 
 

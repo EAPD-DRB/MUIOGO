@@ -9,16 +9,17 @@ import numpy as np
 import pytest
 import test_connections
 
-from oglink import cli, connections, country, each_channel, figure, results
+from oglink import cli, connections, country, each_channel, figure, loop, results
 from oglink.country import as_entry
 
 YEARS = range(2025, 2031)
 INDUSTRIES = ["Farms", "Power", "Factories"]
+GDP = 100 * ((4.04 + 2 + 3.8 + 0.25 * 0.92) / (4 + 2 + 4 + 0.25) - 1), 100 * (1.02 * (4.04 + 2 + 3.8 + 0.25 * 0.92) / (4 + 2 + 4 + 0.25) - 1)  # to 2029; 2030, with more adults
 
 
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
-    """A finished scenario of a small country: GDP -1%, electricity +10%, homes use 8% less of it, and 2% more adults by the last year."""
+    """A finished scenario of a small country: output 1.6% lower for each adult (4.04 + 2 + 3.8 against 10), electricity +10%, homes use 8% less of it, and 2% more adults by the last year."""
     n = len(YEARS)
     d = tmp_path / "scenarios/plan"
     inputs = d / "round2/coupled/clews_inputs"
@@ -37,9 +38,10 @@ def folder(tmp_path, monkeypatch):
     cache = d / "_og_baseline_cache/x"
     cache.mkdir(parents=True)
     np.savez(cache / "baseline_solution.npz", **base)
-    np.savez(cache / "baseline_params.npz", g_n=np.zeros(n + 3), tG1=np.array(3.0), budget_balance=np.array(0.0))
+    np.savez(cache / "baseline_params.npz", g_n=np.zeros(n + 3), tau_c=rows(0, 0.25), tG1=np.array(3.0), budget_balance=np.array(0.0))
     (cache / "baseline_meta.json").write_text(json.dumps({"industry_names": INDUSTRIES}))
     (d / "round2/coupled/reform").mkdir()
+    (d / "round2/coupled/reform/reform_overrides.json").write_text("{}")
     np.savez(d / "round2/coupled/reform/reform_solution.npz", **more)
     money = lambda v: {str(y): v for y in (2025, 2030)}
     said = [{"channel": "service_costs", "sent_musd": money(1500.0)}, {"channel": "power_build", "plants_and_lines_musd": money(900.0)},
@@ -65,7 +67,7 @@ def last(f, line=0):
 def test_the_figures_hold_what_the_models_solved(folder):
     d = results.collect(folder)
     main, nine = {f["title"]: f for f in d["main"]}, {c["name"]: c for c in d["nine"]}
-    assert last(main["GDP"]) == [2030, -1.0] and last(main["Price homes pay for electricity"]) == [2030, pytest.approx(10.0)]
+    assert last(main["GDP"]) == [2030, pytest.approx(GDP[1], abs=1e-4)] and last(main["Price homes pay for electricity"]) == [2030, pytest.approx(10.0)]
     assert last(main["Greenhouse gas emissions"]) == [2030, -50.0]
     assert last(nine["Cost of supply"]["figures"][0]) == [2030, 1.5]                                    # billions, from millions
     made, needed = nine["Production"]["figures"]
@@ -93,7 +95,7 @@ def test_the_files_beside_the_page(folder):
         assert "change" in text or "%" in text, p.name                                                 # its unit is on the figure
     rows = list(csv.DictReader(open(folder / "results.csv")))
     gdp = next(r for r in rows if r["Figure"] == "GDP")
-    assert (gdp["Part"], gdp["Unit"], gdp["2030"]) == ("Main results", "% change from no policy", "-1.0")
+    assert (gdp["Part"], gdp["Unit"], float(gdp["2030"])) == ("Main results", "% change from no policy, at constant prices", pytest.approx(GDP[1], abs=1e-4))
 
 
 def test_the_years_of_the_debt_rule_are_marked(folder):
@@ -103,11 +105,11 @@ def test_the_years_of_the_debt_rule_are_marked(folder):
     assert d["debt_rule"].startswith("From 2028 (shaded)") and d["debt_rule"].endswith("In 2030 the scenario adds a cut of 0.35% of GDP to that.")
     results.write(folder)
     drawn = (folder / "figures/main-gdp.svg").read_text()
-    assert "debt rule from 2028" in drawn and "2027: \u22121.00%" in drawn and "a cut of 0.35% of GDP" in (folder / "results.html").read_text()
+    assert "debt rule from 2028" in drawn and f"2027: \u2212{-GDP[0]:.2f}%" in drawn and "a cut of 0.35% of GDP" in (folder / "results.html").read_text()
 
 
 def test_an_economy_without_a_debt_rule_marks_nothing(folder):
-    np.savez(next(folder.glob("_og_baseline_cache/*/baseline_params.npz")), g_n=np.zeros(9), tG1=np.array(3.0), budget_balance=np.array(1.0))
+    np.savez(next(folder.glob("_og_baseline_cache/*/baseline_params.npz")), g_n=np.zeros(9), tau_c=np.zeros((9, 2)), tG1=np.array(3.0), budget_balance=np.array(1.0))
     d = results.collect(folder)
     assert d["debt_rule"] == "" and not any("since" in f for f in d["main"])
 
@@ -116,7 +118,7 @@ def test_a_reform_can_change_the_debt_rule_itself(folder):
     params = next(folder.glob("_og_baseline_cache/*/baseline_params.npz"))
     for rule, balance, since, says in ((1.0, 0.0, 2026, "from 2026 with the scenario and from 2028 without it."), (3.0, 1.0, 2028, "only without the scenario."),
                                        (99.0, 0.0, 2028, "only without the scenario."), (3.0, 0.0, 2028, "with the scenario and without it.")):
-        np.savez(params.with_name("start_params.npz"), g_n=np.zeros(9), tG1=np.array(rule), budget_balance=np.array(balance))
+        np.savez(params.with_name("start_params.npz"), g_n=np.zeros(9), tau_c=np.zeros((9, 2)), tG1=np.array(rule), budget_balance=np.array(balance))
         d = results.collect(folder)
         assert d["main"][0]["since"] == since and says in d["debt_rule"]
 
@@ -143,11 +145,27 @@ def test_a_folder_without_a_finished_scenario_says_so(tmp_path):
         results.write(tmp_path)
 
 
-def test_gdp_is_measured_the_same_way_everywhere():
-    """With the taxes on what people buy in it, as the answer of the loop has it."""
-    tpi = [{"Y": np.full(3, y), "cons_tax_revenue": np.full(3, tax)} for y, tax in ((10.0, 1.0), (9.0, 2.0))]
-    ctx = SimpleNamespace(og_reform=SimpleNamespace(T=3), base_tpi=tpi[0], reform_tpi=tpi[1], concordance=None)
-    assert np.allclose(each_channel.changes(ctx)["GDP"], 0.0)
+def test_a_subsidy_lowers_the_price_people_pay_and_is_not_a_loss_of_gdp():
+    """The price a home pays has the subsidy in it. The same goods at other prices are the same GDP. On the page of a run too."""
+    rows = lambda *x: np.tile(np.array(x, dtype=float), (3, 1))
+    tax = lambda x: SimpleNamespace(T=3, tau_c=rows(0.0, x), g_n=np.zeros(3))
+    before = {"Y": np.full(3, 10.0), "p_m": rows(1, 1), "Y_m": rows(8, 2), "p_i": rows(1, 1), "C_i": rows(5, 1), "r": np.full(3, 0.05)}
+    after = {**before, "Y": np.full(3, 10.2), "p_m": rows(1, 1.1), "p_i": rows(1, 1.1)}
+    ctx = SimpleNamespace(og_base=tax(0.25), og_reform=tax(1.25 / 1.1 - 1), base_tpi=before, reform_tpi=after, extras={},
+                          concordance=SimpleNamespace(energy_industry_index=1, energy_good_index=1),
+                          country=SimpleNamespace(scenario=SimpleNamespace(og_start_year=2025)))
+    table, page = each_channel.changes(ctx), loop.answers(ctx, 2027)
+    assert np.allclose(table["GDP"], 0.0) and np.allclose([v for _, v in page["gdp"]["path"]], 0.0)
+    assert np.allclose(table["price homes pay for electricity"], 0.0) and np.allclose([v for _, v in page["price"]["path"]], 0.0)
+    assert np.allclose(table["price the electricity industry charges"], 10.0)
+
+
+def test_the_page_of_a_scenario_has_the_tax_of_that_scenario(folder):
+    price = lambda: next(f for f in results.collect(folder)["main"] if f["title"].startswith("Price homes"))["series"][0][1][-1][1]
+    assert price() == pytest.approx(10.0)
+    own = next(folder.glob("round2/coupled/reform")) / "reform_overrides.json"
+    own.write_text(json.dumps({"tau_c": np.tile([0.0, 1.25 / 1.1 - 1], (12, 1)).tolist()}))
+    assert price() == pytest.approx(0.0, abs=1e-9)
 
 
 @pytest.mark.parametrize("path", [[[2025, 0.0], [2030, 0.0]], [[2025, -3.0], [2030, 12000.0]], [[2025, 1e-4], [2030, -2e-4]], [[2025, 5.0]]])

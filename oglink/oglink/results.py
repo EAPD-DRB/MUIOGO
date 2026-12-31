@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import clews_case, clews_parts, connections, figure, lcoe
+from . import clews_case, clews_parts, connections, figure, lcoe, measures
 from .fixes import fix
 
 TEMPLATE = Path(__file__).with_name("data") / "results_page.html"
@@ -70,6 +70,8 @@ class Saved:
         reform = cache.parent / "start_params.npz"                      # the economy with the user's own reform in it, when there is one
         self.rule = [_first_year_of_rule(x, self.start, self.last) for x in (params, np.load(reform, allow_pickle=False) if reform.is_file() else params)]
         self.since = min((y for y in self.rule if y), default=None)     # the debt rule of the economy works from this year on
+        own = clews_case.read_json(self.round / "reform" / "reform_overrides.json").get("tau_c")
+        self.tax = params["tau_c"], np.array(own) if own is not None else np.load(reform)["tau_c"] if reform.is_file() else params["tau_c"]
         before = np.ravel(params["g_n"])
         grow = (1.0 + np.ravel(self.r["g_n"])[:n - 1]) / (1.0 + before[:n - 1]) if "g_n" in self.r else np.ones(n - 1)
         self.adults = np.concatenate([[1.0], np.cumprod(grow)])
@@ -86,6 +88,15 @@ class Saved:
         r, b = (np.asarray(t[key], dtype=float)[:len(self.years)] for t in (self.r, self.b))
         r, b = (x if column is None else x[:, column] for x in (r, b))
         return self.path(100.0 * (r / b * (self.adults if people else 1.0) - 1.0))
+
+    def gdp(self) -> list:
+        r, b = (measures.gdp(x, self.b, self.tax[0], len(self.years)) for x in (self.r, self.b))
+        return self.path(100.0 * (r / b * self.adults - 1.0))
+
+    def price(self) -> list:
+        """% change of what homes pay for electricity."""
+        b, r = (measures.price_paid(x, t, self.good, len(self.years)) for x, t in zip((self.b, self.r), self.tax))
+        return self.path(100.0 * (r / b - 1.0))
 
     def sent(self, channel, key, times=0.001) -> list:
         by = self.said.get(channel, {}).get(key) or {}
@@ -198,7 +209,7 @@ def _rates(s) -> list:
 def _nine(s) -> list:
     """[(what the sender does, what the receiver does)] for each connection: a figure, or numbers before and after."""
     industries, said = s.names["industry_names"], s.said
-    price = _figure("Price homes pay for electricity", CHANGE, [("", s.change("p_i", s.good))], suffix="%", since=s.since) if s.good is not None else None
+    price = _figure("Price homes pay for electricity", CHANGE, [("", s.price())], suffix="%", since=s.since) if s.good is not None else None
     business, homes = _uses(s)
     ill = said.get("health", {}).get("morbidity_benefit_by_year") or {}
     who = lambda name: [("homes, electricity", s.sent(name, "home_electricity_musd")), ("homes, fuels", s.sent(name, "home_fuels_musd")),
@@ -230,9 +241,9 @@ def _nine(s) -> list:
 def collect(folder) -> dict:
     """Everything the page shows, as plain data."""
     s = Saved(folder)
-    main = [_figure("GDP", CHANGE, [("", s.path(list(s.scenario["answer"]["gdp"].values())))], 2, "%", since=s.since)]
+    main = [_figure("GDP", f"{CHANGE}, at constant prices", [("", s.gdp())], 2, "%", since=s.since)]
     if s.good is not None:
-        main.append(_figure("Price homes pay for electricity", CHANGE, [("", s.change("p_i", s.good))], suffix="%", since=s.since))
+        main.append(_figure("Price homes pay for electricity", CHANGE, [("", s.price())], suffix="%", since=s.since))
     if s.has_clews:
         main += [_figure("Greenhouse gas emissions", CHANGE, [("", _emissions(s))], suffix="%"), _mix(s)]
     nine = []

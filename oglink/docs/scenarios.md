@@ -21,6 +21,8 @@ Start each command with `muiogo-ai link` (it fills in the folders) or with `pyth
 1. **The line under the title** says if the two models agree. If they do not, the numbers are not a result yet: run more rounds (`--rounds`).
 2. **The main results.** GDP, the price homes pay for electricity, how much electricity homes use, what electricity is made from, emissions, the
    extra cost of the plan, the interest rate and deaths from air pollution.
+   *GDP* is at constant prices: more or less is produced, whatever happens to prices. *The price homes pay* has the purchase tax in it, and what the
+   public budget pays is taken off. So when the budget pays instead of customers, the price shows it, and moving the money alone does not change GDP.
 3. **The nine connections.** For each: what one model sent, and what the other did with it. A connection that had nothing to do says why.
 4. **What each connection adds**, when the scenario was run with `--each-channel`. Each is measured on top of the ones above
    it, so together they are the whole.

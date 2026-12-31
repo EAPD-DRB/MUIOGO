@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import clews_case, clews_costs, clews_parts, connections, lcoe, match
+from . import clews_case, clews_costs, clews_parts, connections, lcoe, match, measures
 from .fixes import fix, repeat_runs
 from .loop_page import Page
 from .muiogo_client import NoSolution, apply_via_muiogo, is_running
@@ -159,11 +159,11 @@ def answers(ctx, last_year) -> dict:
 
     def change(x, y, times=1.0):
         return path(100.0 * (np.asarray(x)[:n] / np.asarray(y)[:n] * times - 1.0))
-    gdp = [np.ravel(t["Y"])[:n] + np.ravel(t["cons_tax_revenue"])[:n] for t in (p, b)]
-    out = {"gdp": change(*gdp, adults), "emit_interest_rate": path(100.0 * (np.ravel(p["r"])[:n] - np.ravel(b["r"])[:n]))}
+    tax = connections._before(ctx).tau_c
+    out = {"gdp": change(measures.gdp(p, b, tax, n), measures.gdp(b, b, tax, n), adults), "emit_interest_rate": path(100.0 * (np.ravel(p["r"])[:n] - np.ravel(b["r"])[:n]))}
     _, good = connections._electricity(ctx)
     if good is not None:
-        out["price"] = change(np.asarray(p["p_i"])[:, good], np.asarray(b["p_i"])[:, good])
+        out["price"] = change(measures.price_paid(p, ctx.og_reform.tau_c, good, n), measures.price_paid(b, tax, good, n))
         out["emit_demand"] = change(np.asarray(p["C_i"])[:, good], np.asarray(b["C_i"])[:, good], adults)
     return out
 
