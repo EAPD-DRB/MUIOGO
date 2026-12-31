@@ -122,18 +122,22 @@ export default class OGLink {
             OGLink.job = job;
             $('#oglJob').html(M.jobLine(job));
             if (OGLink.view == 'job') OGLink.showJob();
-            OGLink.tellPage(job.page);
+            OGLink.tellPage();
             if (!ended) return OGLink.follow();
             return OGLink.ended(job);
         }).catch(() => { if (OGLink.isCurrent(id)) OGLink.follow(); }), ASK_AGAIN_MS);
     }
 
     // The page of a run asks for its own news. Some browsers do not let a closed-off frame ask, so it is told as well.
-    static tellPage(page){
-        if (OGLink.view != 'job' || !/loop\.html$/.test(page || '')) return;
-        OGLinkApi.getProgress(page).then(news => {
+    // Only MUIOGO knows of a stop: the linker had no time to write it down.
+    static tellPage(){
+        let job = OGLink.job;
+        if (OGLink.view != 'job' || !job || !/loop\.html$/.test(job.page || '')) return;
+        OGLinkApi.getProgress(job.page).then(news => {
             let frame = document.getElementById('oglFrame');
-            if (news && frame) frame.contentWindow.postMessage({ oglinkLoop: news }, '*');
+            if (!news || !frame) return;
+            if (job.state == 'stopped' && !news.outcome) Object.assign(news, { outcome: 'stopped', message: 'The run was stopped.' });
+            frame.contentWindow.postMessage({ oglinkLoop: news }, '*');
         });
     }
 
@@ -158,7 +162,7 @@ export default class OGLink {
         if (act == 'show-job') OGLink.showJob();
         if (act == 'check' || act == 'connect') return OGLink.start(act == 'check' ? 'preflight' : 'connect', M.connectOptions(OGLink.choices, forms.connect));
         if (act == 'preview' || act == 'run') return OGLink.start('simulate', Object.assign(M.scenarioOptions(OGLink.choices, forms.scenario), act == 'preview' ? { dry_run: true } : {}));
-        if (act == 'stop') return OGLinkApi.stopJob().then(() => OGLink.refresh()).catch(error => {
+        if (act == 'stop') return OGLinkApi.stopJob().then(() => OGLink.refresh()).then(() => OGLink.tellPage()).catch(error => {
             Message.warning(esc(error));
             return OGLink.refresh();                        // it can have ended by itself
         });
@@ -194,6 +198,7 @@ export default class OGLink {
     }
 
     static initEvents(){
+        $('#oglFrame').off('.ogl').on('load.ogl', () => OGLink.tellPage());
         $('#oglPage').off('.ogl')
             .on('click.ogl', '[data-act]', function () { OGLink.act($(this).attr('data-act'), this); })
             .on('change.ogl', 'select.ogl-field, .ogl-field[type="checkbox"]', function () { OGLink.changed(this); })
