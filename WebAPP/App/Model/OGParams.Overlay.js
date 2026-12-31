@@ -326,6 +326,11 @@ function allSingleton(dimensions){
     return dimensions.length > 1 && dimensions.every(size => size == 1);
 }
 
+// A setting made of records, such as a country's pension rules by birth year. The form edits numbers, not these.
+export function holdsRecords(value){
+    return Array.isArray(value) ? value.some(holdsRecords) : value !== null && typeof value == 'object';
+}
+
 export function decorate(name, entry) {
     entry = entry || {};
     let policy = PARAMETER_POLICY[name] || null;
@@ -364,8 +369,9 @@ export function decorate(name, entry) {
     let large = entry.large === true || entry.default === null;
     if (large && storageShape == 'column_matrix') dimension = 'matrix';
     let tableEditable = dimension == 'by_age' || dimension == 'matrix';
+    let records = holdsRecords(entry.default);
     let access = 'edit';
-    if (ro){
+    if (ro || records){
         access = 'view';
     }else if (expertReason && tableEditable){
         access = 'expert-edit';
@@ -386,6 +392,7 @@ export function decorate(name, entry) {
         max: (entry.max === 0 || entry.max) ? entry.max : null,
         def: entry.default,
         large: large,
+        records: records,
         preview: entry.preview || null,
         dimensions: dimensions.length ? dimensions : null,
         storageShape: storageShape,

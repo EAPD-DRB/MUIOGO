@@ -240,6 +240,10 @@ export class Model {
         if (a === null || a === undefined || b === null || b === undefined){
             return a === b;
         }
+        if (typeof a == 'object' && typeof b == 'object'){
+            let names = Object.keys(a);
+            return names.length == Object.keys(b).length && names.every(name => name in b && Model.equal(a[name], b[name]));
+        }
         if (typeof a == 'number' || typeof b == 'number'){
             let na = parseFloat(a);
             let nb = parseFloat(b);

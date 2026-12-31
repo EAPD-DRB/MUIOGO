@@ -299,6 +299,8 @@ export default class OGParameters {
         let shown;
         if (f.large){
             shown = '\u2014';
+        }else if (f.records && $.isArray(v)){
+            shown = v.length + (v.length == 1 ? ' entry' : ' entries');
         }else if ($.isArray(v)){
             let flat = Model.flatten(v);
             let head = $.map(flat.slice(0, 8), function (x) { return OGParameters.fmt(x); }).join(', ');
