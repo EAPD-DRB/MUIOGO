@@ -9,7 +9,7 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--card:#191919;--ink:#efefef;--soft:#a6a6a6;--line:#303030;--now:#4a9dfa;--track:#1c3450;--good:#35c44c;--bad:#ff7b7c}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:560px;margin:16px auto;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+main{max-width:720px;margin:16px auto;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px}
 h1{font-size:13px;font-weight:600;margin:0;overflow-wrap:anywhere}
 .soft{color:var(--soft);font-size:12px;margin:0}
 #top{display:flex;gap:18px;align-items:center}#top>div:first-child{flex:1 1 0;min-width:0}
@@ -23,7 +23,7 @@ svg{display:block;width:100%;height:auto}svg text{fill:var(--soft);font-size:10p
 #flow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 14px;margin-top:14px}
 .group{display:grid;gap:8px 14px;align-content:start;min-width:0}
 .group>p{grid-column:1/-1;border-bottom:1px solid var(--line);padding-bottom:3px;font-size:11px}
-.tile{min-width:0}.tile p{margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile{min-width:0}.tile p{margin:0;font-size:11px}.tile p:first-child{padding-left:11px;text-indent:-11px}
 .tile .val{color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}
 .tile svg{overflow:visible;margin:3px 0 1px}
 .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;border:1px solid var(--soft)}.dot.on{background:var(--good);border-color:var(--good)}
@@ -93,7 +93,7 @@ function flow(n) {
     if (!groups.has(g)) groups.set(g, []); groups.get(g).push(tile);
   }
   $("flow").replaceChildren(...[...groups].map(([g, tiles]) => { const box = make("div", null, "group"), wide = Math.min(4, tiles.length); box.style.gridColumn = `span ${wide}`; box.style.gridTemplateColumns = `repeat(${wide},1fr)`; box.append(make("p", g, "soft"), ...tiles); return box; }));
-  $("key").replaceChildren("Round ", ...S.rounds.flatMap(r => { const k = make("span", null, "key"); k.style.color = shade(r.round, n); return [String(r.round), k]; }));
+  $("key").replaceChildren(...n > 1 ? ["Round "] : [], ...S.rounds.filter(() => n > 1).flatMap(r => { const k = make("span", null, "key"); k.style.color = shade(r.round, n); return [String(r.round), k]; }));
   put("off", off.length ? "Off: " + off.map(o => o[0]).join(", ") : ""); $("off").title = off.map(o => o.join(": ")).join("\n");
   $("check").className = ok ? "good" : ok === false ? "bad" : ""; put("check", ok ? "\u2713 Accounts close" : ok === false ? "\u2717 Accounts do not close: see the terminal" : "");
 }
@@ -111,11 +111,12 @@ function draw() {
 function tick() {
   if (!S || S.outcome) return;
   const now = Date.now() / 1000, quiet = now - S.updated, last = S.took[S.step], live = S.live || {};
-  put("doing", quiet > 60 ? `No news for ${span(quiet)}. The run may have stopped.` : DOING[S.step] + (live.stage ? ": " + live.stage : ""));
+  put("doing", quiet > 60 ? `No news for ${span(quiet)}. The run may have stopped.` : (DOING[S.step] || "Getting ready") + (live.stage ? ": " + live.stage : ""));
   put("time", span(now - S.step_started) + (last ? `, last time ${span(last)}` : "")); $("fill").style.width = 100 * (live.part || 0) + "%";
 }
 window.oglinkLoop = data => { S = data; const news = JSON.stringify([S.rounds, S.outcome]); if (news !== drawn) { drawn = news; draw(); } tick(); };
 function ask() { const t = document.createElement("script"); t.src = "loop_data.js?" + Date.now(); t.onload = t.onerror = () => { t.remove(); if (!(S && S.outcome)) setTimeout(ask, 1000); }; document.head.append(t); }
+addEventListener("message", e => { if (e.source === parent && e.data && e.data.oglinkLoop) window.oglinkLoop(e.data.oglinkLoop); });    // from a page that shows this one in a frame that may not ask
 if (S) window.oglinkLoop(S); setInterval(tick, 1000); if (!(S && S.outcome)) ask();
 </script>
 </body>

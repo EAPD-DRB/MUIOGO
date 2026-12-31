@@ -122,9 +122,19 @@ export default class OGLink {
             OGLink.job = job;
             $('#oglJob').html(M.jobLine(job));
             if (OGLink.view == 'job') OGLink.showJob();
+            OGLink.tellPage(job.page);
             if (!ended) return OGLink.follow();
             return OGLink.ended(job);
         }).catch(() => { if (OGLink.isCurrent(id)) OGLink.follow(); }), ASK_AGAIN_MS);
+    }
+
+    // The page of a run asks for its own news. Some browsers do not let a closed-off frame ask, so it is told as well.
+    static tellPage(page){
+        if (OGLink.view != 'job' || !/loop\.html$/.test(page || '')) return;
+        OGLinkApi.getProgress(page).then(news => {
+            let frame = document.getElementById('oglFrame');
+            if (news && frame) frame.contentWindow.postMessage({ oglinkLoop: news }, '*');
+        });
     }
 
     // A finished job can bring a connected case or a scenario to choose from.

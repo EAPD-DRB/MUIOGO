@@ -434,7 +434,7 @@ def simulate(args, *, solve_reform=None):
     _write(kept, record)
     base = found.record["base_run"]
     end = loop.run_loop(argparse.Namespace(**{
-        **vars(args), "experiment": "coupled", "case": s.case, "base_caserun": base, "policy_caserun": s.policy_run or base, "copy_name": f"{s.case}_loop",
+        **vars(args), "experiment": "coupled", "title": s.name, "case": s.case, "base_caserun": base, "policy_caserun": s.policy_run or base, "copy_name": f"{s.case}_loop",
         "replace_copy": True, "start_plan": None, "out": str(out), "choices": s.choices, "demand": "scale" if found.scaled else None}), solve_reform=solve_reform)
     record["answer"] = {row: {str(y): v for y, v in path} for row, path in end["answer"].items()}
     record["agreed"] = {k: end["use_these"][k] for k in ("round", "gap_pct", "interest_rates_points")}

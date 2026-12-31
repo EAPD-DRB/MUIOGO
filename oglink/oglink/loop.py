@@ -259,7 +259,7 @@ def run_loop(args, *, solve_reform=None):
     names = {c["Comm"]: re.split(r"[;\[(.]", c.get("Desc") or c["Comm"])[0].strip()[:60]
              for c in clews_case.read_json(case_dir / "genData.json").get("osy-comm", [])}
     base_plants, unit = power_plants(country, case_dir, base_csv)
-    page = Page(out, title=policy, country=country.name, limit=args.close_enough, most=args.rounds,
+    page = Page(out, title=getattr(args, "title", None) or policy, country=country.name, limit=args.close_enough, most=args.rounds,
                 rows=[(*row[:3], unit or row[3], *row[4:]) if row[1] == "plants" else row for row in ROWS])
     print(f"Watch it: {page.path.as_uri()}", flush=True)
     kept = {}
