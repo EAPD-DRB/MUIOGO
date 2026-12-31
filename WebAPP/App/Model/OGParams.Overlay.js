@@ -268,6 +268,11 @@ export const DIMENSION = {
     eta: 'matrix',
     eta_RM: 'matrix',
     io_matrix: 'matrix',
+    alpha_c: 'matrix',
+    c_min: 'matrix',
+    epsilon: 'matrix',
+    import_shares: 'matrix',
+    export_shares: 'matrix',
     omega: 'matrix',
     etr_params: 'matrix',
     mtrx_params: 'matrix',
@@ -301,7 +306,11 @@ export const TABLE_AXES = {
     imm_rates: { row: 'Model period', column: 'Age' },
     omega: { row: 'Model period', column: 'Age' },
     rho: { row: 'Model period', column: 'Age' },
-    io_matrix: { row: 'Consumption good', column: 'Production good' }
+    io_matrix: { row: 'Consumption good', column: 'Production good' },
+    alpha_c: { row: 'Consumption good' },
+    c_min: { row: 'Consumption good' },
+    epsilon: { row: 'Industry' },
+    export_shares: { row: 'Industry' }
 };
 
 function valueDimensions(value){

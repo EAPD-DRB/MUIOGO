@@ -19,8 +19,8 @@ export function runText(run){
 const option = (value, text, selected) => `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(text)}</option>`;
 
 function select(name, label, options, wanted, hint){
-    return `<div class="ogc-formrow"><label for="ogl_${name}">${esc(label)}</label>
-        <select class="ogc-select ogl-field" id="ogl_${name}" data-field="${name}">${options.map(([v, t]) => option(v, t, v == wanted)).join('')}</select>
+    return `<div class="ogc-formrow">${label ? `<label for="ogl_${name}">${esc(label)}</label>` : ''}
+        <select class="ogc-select ogl-field" id="ogl_${name}" data-field="${name}"${label ? '' : ' aria-label="Who pays"'}>${options.map(([v, t]) => option(v, t, v == wanted)).join('')}</select>
         ${hint ? `<div class="ogl-hint">${hint}</div>` : ''}</div>`;
 }
 
@@ -92,47 +92,78 @@ export function suggestedName(now){
     return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, 80);
 }
 
-export function scenarioForm(choices, form, busy){
+// The linker keeps each scenario in a folder named so (Scenario.slug), for all connected cases together.
+const folderName = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+// Whether the scenario as it stands can run, and if its name is in use.
+export function scenarioState(choices, form){
     let now = scenarioChoice(choices, form);
-    if (!now.kase) return missing('No models are connected yet. Connect a CLEWS case and an economy first.');
-    let as = now.from ? [['as', `As in “${now.from}”`]] : [];
     let name = form.named ? form.name : suggestedName(now);
-    let taken = (now.kase.scenarios || []).includes(name);
-    let money = [['', 'Choose…']].concat((choices.money || []).map(m => [m, m]));
+    let taken = !!now.kase && ((now.kase.scenarios || []).includes(name) || (choices.taken || []).includes(folderName(name)));
     let empty = !now.from && now.clews == 'none' && now.og == 'none';
-    return select('case', 'Connected models', linkedCases(choices).map(c => [c.name, c.country ? `${c.country}: ${c.name}` : c.name]), now.case)
+    return { now, name, taken, empty, off: empty || !folderName(name) || (taken && !form.replace) };
+}
+
+// Who pays in an earlier scenario, in words.
+export function paysText(pays){
+    let parts = money => typeof money == 'string' ? money : Object.entries(money || {}).map(([k, v]) => `${v}% ${k}`).join(', ');
+    let out = Object.entries((pays && pays.budget_pays) || {}).map(([k, v]) => `the budget pays ${v}% of the extra cost of ${k}`);
+    if (out.length && pays.budget_money) out.push(`found in ${parts(pays.budget_money)}`);
+    if (!out.length) out.push('customers pay');
+    if (pays && pays.carbon_money) out.push(`carbon money goes to ${parts(pays.carbon_money)}`);
+    if (pays && (pays.incentives || []).length) out.push('with investment incentives');
+    return out.join('; ');
+}
+
+function whoPays(choices, form, now){
+    let money = [['', 'Choose…']].concat((choices.money || []).map(m => [m, m]));
+    let before = now.from ? paysText((now.kase.who_pays || {})[now.from]) : '';
+    let fields = `<div class="ogl-hint">Without a choice here, customers pay the plan’s extra cost in their prices.</div>
+            <div class="ogl-line">The budget pays <input class="ogl-field ogl-percent" data-field="budget_percent" type="number" min="0" max="100" aria-label="Percent the budget pays" value="${esc(form.budget_percent || '')}"> % of the extra cost of
+                <select class="ogc-select ogl-field" data-field="budget_pays_for" aria-label="What the budget pays for">${(choices.pays_for || []).map(p => option(p, p, p == form.budget_pays_for)).join('')}</select></div>
+            ${select('budget_money', 'The budget finds that money in', money, form.budget_money || '')}
+            ${select('carbon_money', 'Money from a carbon price goes to', money, form.carbon_money || '')}`;
+    return `<details class="ogl-more"${form.more ? ' open' : ''}><summary>Who pays</summary>
+            ${now.from ? select('pays', '', [['as', `As in “${now.from}”: ${before}`], ['new', 'Choose again']], form.pays || 'as') : ''}
+            ${now.from && form.pays != 'new' ? '' : fields}</details>`;
+}
+
+export function scenarioForm(choices, form, busy){
+    let { now, name, taken, empty, off } = scenarioState(choices, form);
+    let copies = (choices.cases || []).filter(c => c.copy_of).map(c => `“${esc(c.name)}” is a copy of “${esc(c.copy_of)}” and cannot run here. Add new plans to “${esc(c.copy_of)}” itself.`);
+    if (!now.kase) return missing(copies.join(' ') || 'No models are connected yet. Connect a CLEWS case and an economy first.');
+    let as = now.from ? [['as', `As in “${now.from}”`]] : [];
+    return select('case', 'Connected models', linkedCases(choices).map(c => [c.name, c.country ? `${c.country}: ${c.name}` : c.name]), now.case, copies.join(' '))
         + ((now.kase.scenarios || []).length ? select('from', 'Start from', [['', 'A new scenario']].concat(now.kase.scenarios.map(s => [s, s])), now.from) : '')
         + select('clews', 'Plan for energy, land and water', as.concat([['none', 'No change']], now.runs.map(r => [r.name, runText(r)])), now.clews,
             now.runs.length ? '' : 'To add one, open the connected case on the CLEWS pages, make a policy scenario and solve it.')
         + select('og', 'Economic reform', as.concat([['none', 'No change']], now.reforms.map(r => [r.folder, r.name])), now.og,
             now.reforms.length ? '' : 'To add one, make a reform of this economy’s baseline on the OG-Core pages and run it.')
-        + `<details class="ogl-more"${form.more ? ' open' : ''}><summary>Who pays</summary>
-            <div class="ogl-hint">Without a choice here, customers pay the plan’s extra cost in their prices.</div>
-            <div class="ogl-line">The budget pays <input class="ogl-field ogl-percent" data-field="budget_percent" type="number" min="0" max="100" aria-label="Percent the budget pays" value="${esc(form.budget_percent || '')}"> % of the extra cost of
-                <select class="ogc-select ogl-field" data-field="budget_pays_for" aria-label="What the budget pays for">${(choices.pays_for || []).map(p => option(p, p, p == form.budget_pays_for)).join('')}</select></div>
-            ${select('budget_money', 'The budget finds that money in', money, form.budget_money || '')}
-            ${select('carbon_money', 'Money from a carbon price goes to', money, form.carbon_money || '')}</details>`
+        + whoPays(choices, form, now)
         + `<div class="ogc-formrow"><label for="ogl_name">Name of the scenario</label>
             <input type="text" id="ogl_name" class="ogl-field" data-field="name" maxlength="80" value="${esc(name)}"></div>`
-        + (taken ? check('replace', 'Replace the scenario that has this name', form.replace) : '')
+        + `<div id="oglTaken"${taken ? '' : ' style="display:none"'}>${check('replace', 'Replace the results that have this name', form.replace)}</div>`
         + check('each_channel', 'Also show what each connection adds (takes longer)', form.each_channel)
-        + `<div class="ogl-actions">${button('preview', 'eye', 'Preview', false, busy || empty)}${button('run', 'play', 'Run', true, busy || empty || !name || (taken && !form.replace))}</div>
+        + `<div class="ogl-actions">${button('preview', 'eye', 'Preview', false, busy || empty)}${button('run', 'play', 'Run', true, busy || off)}</div>
            <div class="ogl-hint">Preview says what will change in each model. A run repeats both models until they agree. You can leave this page; it goes on.</div>`;
 }
 
 // What the server needs, from what is chosen. "As in" sends nothing: the scenario it starts from has it.
 export function scenarioOptions(choices, form){
-    let now = scenarioChoice(choices, form);
-    let out = { name: form.named ? form.name : suggestedName(now), case: now.case };
+    let { now, name, taken } = scenarioState(choices, form);
+    let out = { name, case: now.case };
     if (now.from) out.from = now.from;
     if (now.clews != 'as') out.clews = now.clews;
     if (now.og != 'as') out.og = now.og;
-    if (Number(form.budget_percent) > 0){
+    let asBefore = now.from && form.pays != 'new';
+    if (now.from && !asBefore) out.pays = 'new';
+    if (!asBefore && Number(form.budget_percent) > 0){
         out.budget_percent = Number(form.budget_percent);
         out.budget_pays_for = form.budget_pays_for || (choices.pays_for || [])[0];
     }
-    ['budget_money', 'carbon_money'].forEach(k => { if (form[k]) out[k] = form[k]; });
-    ['each_channel', 'replace'].forEach(k => { if (form[k]) out[k] = true; });
+    if (!asBefore) ['budget_money', 'carbon_money'].forEach(k => { if (form[k]) out[k] = form[k]; });
+    if (form.each_channel) out.each_channel = true;
+    if (form.replace && taken) out.replace = true;
     return out;
 }
 
@@ -158,7 +189,7 @@ export function jobLine(job){
         running: ['cog fa-spin', 'run', clock(job.seconds)],
         done: ['check', 'ok', `done in ${clock(job.seconds)}`],
         failed: ['exclamation-triangle', 'bad', 'did not finish'],
-        stopped: ['stop', 'off', 'was stopped']
+        stopped: ['stop', 'off', 'was stopped. If CLEWS was solving, it first finishes that solve']
     }[job.state];
     return `<div class="ogl-job ogl-job-${tone}"><i class="fa fa-${icon}"></i> <span>${esc(title)}: ${esc(after)}</span>
         ${job.state == 'running' ? '<button class="btn ogc-btn ogc-btn-sm" data-act="stop">Stop</button>' : '<button class="btn ogc-btn ogc-btn-sm" data-act="show-job">Show</button>'}</div>`;

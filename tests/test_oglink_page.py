@@ -8,6 +8,7 @@ import pytest
 
 from Classes.Base import Config
 from Classes.OGCore.CalibrationRegistry import CalibrationRegistry
+from Classes.OGCore.OGCoreCase import OGCoreCase
 from Classes.OGCore.RunJob import RunJob
 from Classes.OGLink.LinkJob import LinkJob
 
@@ -23,6 +24,9 @@ print("the linker was asked:", json.dumps(args), flush=True)
 print("Watch it:", (folder / "loop.html").as_uri(), flush=True)
 if name == "slow":
     time.sleep(60)
+if args[0] == "preflight" and "PLAN" in args:
+    print("Not ready. The page:", (folder / "loop.html").as_uri(), flush=True)
+    sys.exit(1)
 if name == "broken":
     sys.exit("ERROR: no such policy")
 (folder / "results.html").write_text("<p>answer")
@@ -47,7 +51,7 @@ def world(tmp_path, monkeypatch):
     CalibrationRegistry.upsert({"country_id": "XYZ", "country_name": "Xyzland", "package_name": "ogxyz", "local_path": str(model)})
     make_case(storage / "Open", {"BASE": [], "PLAN": ["SC_1"]})
     make_case(storage / "Open_linked", {"BASE_L": [], "PLAN_L": ["SC_1"], "answer": ["SC_1"]}, linked={
-        "base_run": "BASE_L", "og_baseline": str(model / "examples/Several/OUTPUT_BASELINE"), "country_entry": {"name": "Xyzland"}})
+        "case": "Open_linked", "base_run": "BASE_L", "og_baseline": str(model / "examples/Several/OUTPUT_BASELINE"), "country_entry": {"name": "Xyzland"}})
     make_case(storage / "Open_linked_loop", {"PLAN_L": []})
     (storage / "Open_linked_loop/oglink").mkdir()
     (storage / "Open_linked_loop/oglink/created.json").write_text("{}")
@@ -81,7 +85,7 @@ def make_case(folder, runs, linked=None):
         (folder / "oglink/scenarios").mkdir(parents=True)
         (folder / "oglink/linked.json").write_text(json.dumps(linked))
         (folder / "oglink/kept.json").write_text(json.dumps({"answer": "SC_2"}))
-        (folder / "oglink/scenarios/first.json").write_text(json.dumps({"name": "First try"}))
+        (folder / "oglink/scenarios/first.json").write_text(json.dumps({"name": "First try", "who_pays": {"budget_pays": {"everything": 50}}}))
 
 
 def post(client, command, **options):
@@ -121,15 +125,40 @@ def test_an_economy_with_one_industry_is_not_offered(world, client):
     assert not any("/One/" in Path(r["folder"]).as_posix() for r in economy["runs"])
 
 
-def test_runs_made_on_the_economy_pages_are_offered(world, client):
+@pytest.fixture
+def mine(world, client):
+    """A baseline and a reform solved on the economy pages, and what the link page offers of them."""
+    case = OGCoreCase("XYZ", "Mine")
     for run, kind in (("baseline", "baseline"), ("My reform", "reform")):
         folder = world / "og/cases/XYZ/Mine/res" / run
         solved(folder)
-        (folder / "run_meta.json").write_text(json.dumps({"status": "completed", "run_type": kind, "baseline_run_name": "baseline"}))
-    (economy,) = client.get("/oglink/choices").get_json()["economies"]
-    mine = {r["name"]: r for r in economy["runs"] if "example" not in r["name"]}
-    assert set(mine) == {"Mine", "My reform (Mine)"}
-    assert mine["My reform (Mine)"]["baseline"] == mine["Mine"]["folder"]
+        (folder / "run_meta.json").write_text(json.dumps({"run_type": kind, "baseline_run_name": "baseline"}))
+        (folder / "ogcParams.json").write_text("{}")
+        case.update_run_status(run, "completed", time_path=True)
+
+    def offered():
+        (economy,) = client.get("/oglink/choices").get_json()["economies"]
+        return {r["name"]: r for r in economy["runs"] if "example" not in r["name"]}
+    offered.case = case
+    return offered
+
+
+def test_runs_made_on_the_economy_pages_are_offered(mine):
+    assert set(mine()) == {"Mine", "My reform (Mine)"}
+    assert mine()["My reform (Mine)"]["baseline"] == mine()["Mine"]["folder"]
+
+
+def test_a_reform_of_a_baseline_that_changed_is_not_offered(mine):
+    """The linker would take what changed in the baseline for a part of the reform."""
+    (mine.case.res_path / "baseline/ogcParams.json").write_text('{"cit_rate": [[0.3]]}')
+    assert set(mine()) == {"My reform (Mine)"}
+    mine.case.update_run_status("baseline", "completed", time_path=True)
+    assert set(mine()) == {"Mine"}
+
+
+def test_a_run_of_the_long_run_only_is_not_offered(mine):
+    mine.case.update_run_status("baseline", "completed", time_path=False)
+    assert "Mine" not in mine()
 
 
 def test_a_scenario_runs_and_its_pages_can_be_opened(world, client):
@@ -154,6 +183,42 @@ def test_the_last_job_is_known_after_a_restart(world, client, monkeypatch):
     monkeypatch.setattr(LinkJob, "_process", None)
     monkeypatch.setattr(LinkJob, "_state", None)
     assert client.get("/oglink/job").get_json()["page"] == "scenarios/Both/results.html"
+
+
+def test_a_linker_that_outlived_muiogo_is_ended_at_the_next_start(world, client, monkeypatch):
+    post(client, "simulate", case="Open_linked", clews="PLAN_L", name="slow")
+    left = LinkJob._process
+    monkeypatch.setattr(LinkJob, "_process", None)
+    monkeypatch.setattr(LinkJob, "_state", None)
+    LinkJob.reconcile_interrupted_job()
+    assert left.wait(timeout=10) != 0 and client.get("/oglink/job").get_json()["state"] == "stopped"
+
+
+def test_a_job_that_ended_a_moment_ago_is_not_called_stopped(world, client, monkeypatch):
+    monkeypatch.setattr(LinkJob, "_wait", lambda process: None)     # the thread that writes the end down is late
+    post(client, "simulate", case="Open_linked", clews="PLAN_L", name="Both")
+    assert finished(client)["state"] == "done"
+
+
+def test_a_check_that_finds_something_to_fix_shows_its_page(world, client):
+    post(client, "preflight", case="Open", base="PLAN", country="og-xyz")
+    job = finished(client)
+    assert (job["state"], job["code"], job["page"]) == ("done", 1, "preflight/preflight/loop.html")
+
+
+def test_a_copy_of_a_connected_case_is_told_apart(world, client):
+    import shutil
+    shutil.copytree(world / "DataStorage/Open_linked", world / "DataStorage/Open_linked_copy")
+    cases = {c["name"]: c for c in client.get("/oglink/choices").get_json()["cases"]}
+    assert cases["Open_linked_copy"] == {"name": "Open_linked_copy", "runs": [], "linked": False, "copy_of": "Open_linked"}
+    status, answer = post(client, "simulate", case="Open_linked_copy", clews="PLAN_L", name="x")
+    assert status == 400 and "copy of the connected case Open_linked" in answer["message"]
+
+
+def test_a_name_with_results_is_known_also_when_the_run_was_stopped(world, client):
+    (world / "runs/scenarios/no-coal").mkdir(parents=True)
+    (world / "runs/scenarios/no-coal/scenario.json").write_text("{}")
+    assert client.get("/oglink/choices").get_json()["taken"] == ["no-coal"]
 
 
 def test_one_job_at_a_time_and_it_can_be_stopped(world, client):
@@ -186,7 +251,16 @@ def test_connect_brings_the_policies_and_the_baseline(world, client):
 def test_a_repeat_can_take_a_part_out(world, client):
     post(client, "simulate", **{"from": "First try"}, case="Open_linked", og="none", name="Again")
     args = asked(finished(client))
-    assert args[args.index("--from") + 1] == "First try" and args[args.index("--og") + 1] == "none" and "--case" not in args
+    card = str(world / "DataStorage/Open_linked/oglink/scenarios/first.json")        # of this case, whatever others are called
+    assert args[args.index("--from") + 1] == card and args[args.index("--og") + 1] == "none"
+    assert "--case" not in args and "--budget-pays" not in args                       # who pays stays as it was
+
+
+def test_a_repeat_can_choose_again_who_pays(world, client):
+    post(client, "simulate", **{"from": "First try"}, case="Open_linked", pays="new", carbon_money="borrowing", name="Again")
+    args = asked(finished(client))
+    assert {f: args[args.index(f) + 1] for f in ("--budget-pays", "--budget-money", "--carbon-money", "--incentives")} == {
+        "--budget-pays": "none", "--budget-money": "none", "--carbon-money": "borrowing", "--incentives": "none"}
 
 
 @pytest.mark.parametrize("command, options, says", [
@@ -199,6 +273,7 @@ def test_a_repeat_can_take_a_part_out(world, client):
     ("simulate", {"case": "Open_linked", "name": "x", "og": "/etc"}, "not a solved run"),
     ("simulate", {"case": "Open_linked", "name": "x", "budget_money": "magic"}, "not one of"),
     ("simulate", {"case": "Open_linked", "name": "x", "budget_percent": 140, "budget_pays_for": "everything"}, "from 1 to 100"),
+    ("simulate", {"case": "Open_linked", "name": "x", "from": "Elsewhere"}, "has no scenario Elsewhere"),
     ("connect", {"case": "Open_linked"}, "already connected"),
     ("preflight", {"case": "Open", "base": "PLAN2", "country": "og-xyz"}, "not a solved run"),
 ])

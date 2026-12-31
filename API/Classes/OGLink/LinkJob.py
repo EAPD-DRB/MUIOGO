@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import signal
 import subprocess
 import threading
 import time
@@ -19,6 +20,8 @@ from pathlib import Path
 
 from Classes.Base import Config
 from Classes.OGCore.CalibrationRegistry import CalibrationRegistry
+from Classes.OGCore.OGCoreCase import OGCoreCase
+from Classes.OGCore.OGRunner import process_cmdline
 from Classes.OGLink.PostRunHook import PostRunHook
 
 logger = logging.getLogger(__name__)
@@ -77,16 +80,21 @@ class LinkJob:
     @classmethod
     def choices(cls) -> dict:
         """The cases, the economy models with their solved runs, and the scenarios of this MUIOGO."""
+        kept = Path(Config.OGLINK_RUNS_DIR, "scenarios").glob("*/scenario.json")
         return {"linker": PostRunHook.status(), "cases": cls._cases(), "economies": cls._economies(),
-                "money": list(MONEY), "pays_for": list(PAYS_FOR)}
+                "money": list(MONEY), "pays_for": list(PAYS_FOR),
+                "taken": sorted(p.parent.name for p in kept)}     # also those that were stopped, or are of another case
 
-    @staticmethod
-    def _cases() -> list:
+    @classmethod
+    def _cases(cls) -> list:
         cases = []
         for folder in sorted(Path(Config.DATA_STORAGE).iterdir()):
             if not (folder / "genData.json").is_file() or (folder / "oglink" / "created.json").is_file():
                 continue                                    # copies the linker works in are not for the user
             linked = _read(folder / "oglink" / "linked.json")
+            if linked and linked.get("case") != folder.name:
+                cases.append({"name": folder.name, "runs": [], "linked": False, "copy_of": linked.get("case")})
+                continue                                    # the linker knows a connected case by its name; a copy is not one
             kept = _read(folder / "oglink" / "kept.json")
             defined = {r.get("Case"): r for r in _read(folder / "view" / "resData.json").get("osy-cases", [])}
             layers = {s.get("ScenarioId"): s for s in _read(folder / "genData.json").get("osy-scenarios", [])}
@@ -100,13 +108,19 @@ class LinkJob:
             if linked:
                 case.update(base=linked.get("base_run"), country=(linked.get("country_entry") or {}).get("name"),
                             og_baseline=linked.get("og_baseline"), copied_from=(linked.get("copied_from") or {}).get("case"))
-                cards = [_read(p) for p in sorted((folder / "oglink" / "scenarios").glob("*.json"))]
-                case["scenarios"] = [c["name"] for c in cards if c.get("name")]
+                cards = [c for c in map(_read, cls._cards(folder.name)) if c.get("name")]
+                case["scenarios"] = [c["name"] for c in cards]
+                case["who_pays"] = {c["name"]: c.get("who_pays") or {} for c in cards}
             else:
                 names = (f"{folder.name}_linked" + (f"_{i}" if i > 1 else "") for i in itertools.count(1))
                 case["copy_name"] = next(n for n in names if not Path(Config.DATA_STORAGE, n).exists())
             cases.append(case)
         return cases
+
+    @staticmethod
+    def _cards(case) -> list:
+        """The files of the scenarios that a connected case holds."""
+        return sorted(Path(Config.DATA_STORAGE, case, "oglink", "scenarios").glob("*.json"))
 
     @classmethod
     def _economies(cls) -> list:
@@ -135,13 +149,14 @@ class LinkJob:
 
     @staticmethod
     def _own_runs(rec) -> list:
-        """The runs made on MUIOGO's economy pages, with their full path over the years."""
+        """The runs made on MUIOGO's economy pages, with their full path over the years. A run whose settings
+        or baseline changed after it was solved is left out, as on the Results page: its reform would hold the change too."""
         runs = []
         for meta_path in sorted(Path(Config.OGC_CASES_DIR, str(rec.get("country_id"))).glob("*/res/*/run_meta.json")):
             meta, folder = _read(meta_path), meta_path.parent
-            if meta.get("status") != "completed" or not _solved(folder):
-                continue
             case, kind = folder.parent.parent.name, meta.get("run_type")
+            if not meta.get("time_path") or not _solved(folder) or not OGCoreCase(str(rec["country_id"]), case).is_run_reusable(folder.name):
+                continue
             baseline = folder if kind == "baseline" else folder.parent / str(meta.get("baseline_run_name"))
             runs.append({"kind": kind, "name": case if kind == "baseline" else f"{folder.name} ({case})",
                          "folder": str(folder), "baseline": str(baseline)})
@@ -184,16 +199,21 @@ class LinkJob:
                 raise LinkJobError(f"The link is busy with: {cls._state['title']}. Wait for it, or stop it.", 409)
             folder = Path(Config.OGLINK_RUNS_DIR) / "job"
             folder.mkdir(parents=True, exist_ok=True)
-            env = {**os.environ, "MUIOGO_OG_DATA_DIR": str(Config.OGC_DATA_STORAGE), "PYTHONUNBUFFERED": "1"}
+            env = {**cls._env(), "MUIOGO_OG_DATA_DIR": str(Config.OGC_DATA_STORAGE), "PYTHONUNBUFFERED": "1"}
             with open(folder / "output.log", "w", encoding="utf-8") as log:
                 cls._process = subprocess.Popen(full, cwd=info["home"], env=env, stdin=subprocess.DEVNULL, stdout=log,
                                                 stderr=subprocess.STDOUT, start_new_session=True)
             cls._state = {"command": command, "title": title, "dry": "--dry-run" in args, "started": time.time(),
-                          "ended": None, "code": None, "stopped": False}
+                          "ended": None, "code": None, "stopped": False, "pid": cls._process.pid}
             cls._keep()
             threading.Thread(target=cls._wait, args=(cls._process,), daemon=True).start()
         logger.info("oglink job: %s", " ".join(full))
         return cls.state()
+
+    @staticmethod
+    def _env() -> dict:
+        """The linker writes every name as it is, also on a Windows computer whose own code page lacks the letters."""
+        return {**os.environ, "PYTHONUTF8": "1"}
 
     @classmethod
     def _wait(cls, process) -> None:
@@ -215,22 +235,25 @@ class LinkJob:
         with cls._lock:
             running = cls._process is not None and cls._process.poll() is None
             job = dict(cls._state or _read(folder / "job.json"))
+            if cls._process is not None and not running and job.get("ended") is None:
+                job.update(code=cls._process.returncode, ended=time.time())      # it ended a moment ago
         if not job:
             return {"state": "none"}
-        if running:
-            state = "running"
-        elif job.get("stopped"):
-            state = "stopped"
-        elif job.get("ended") is None:
-            state = "stopped"                               # MUIOGO itself stopped while the job ran
-        else:
-            state = "done" if job.get("code") == 0 else "failed"
         try:
             text = (folder / "output.log").read_text(encoding="utf-8", errors="replace")
         except OSError:
             text = ""
+        page = cls._page(text)
+        if running:
+            state = "running"
+        elif job.get("stopped") or job.get("ended") is None:                     # None: MUIOGO itself stopped while the job ran
+            state = "stopped"
+        elif job.get("command") == "preflight" and page:
+            state = "done"                                                       # a check that found something to fix exits with 1
+        else:
+            state = "done" if job.get("code") == 0 else "failed"
         return {**job, "state": state, "seconds": round((job.get("ended") or time.time()) - job["started"]),
-                "page": cls._page(text), "text": text[-6000:]}
+                "page": page, "text": text[-6000:]}
 
     @classmethod
     def _page(cls, text):
@@ -267,6 +290,20 @@ class LinkJob:
         except (LinkJobError, OSError, subprocess.TimeoutExpired):
             return False
 
+    @classmethod
+    def reconcile_interrupted_job(cls) -> None:
+        """At start: end a linker that outlived the MUIOGO that started it, as is done for economy runs."""
+        job = _read(Path(Config.OGLINK_RUNS_DIR) / "job" / "job.json")
+        if not job or job.get("ended") is not None or not job.get("pid"):
+            return
+        line = process_cmdline(job["pid"]) or ""             # the number may belong to another program by now
+        if "-m oglink" in line and str(Config.OGLINK_RUNS_DIR) in line:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(job["pid"])], capture_output=True)
+            else:
+                os.killpg(os.getpgid(job["pid"]), signal.SIGKILL)
+            logger.info("Ended a linker run that an earlier MUIOGO left behind: %s", job.get("title"))
+
     # ── the scenarios ────────────────────────────────────────────────────────
     @classmethod
     def compare(cls) -> str | None:
@@ -276,7 +313,7 @@ class LinkJob:
             raise LinkJobError(f"The link cannot run here: {info['reason']}.", 409)
         out = Path(Config.OGLINK_RUNS_DIR) / "scenarios"
         done = subprocess.run([info["python"], "-m", "oglink", "scenarios", "--datastorage", str(Config.DATA_STORAGE), "--out", str(out)],
-                              cwd=info["home"], capture_output=True, text=True, timeout=120)
+                              cwd=info["home"], env=cls._env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         if done.returncode:
             raise LinkJobError("The list could not be made: " + (done.stderr.strip().splitlines() or ["no reason was given"])[-1], 500)
         return cls._page(done.stdout)
@@ -288,6 +325,8 @@ class LinkJob:
         case = next((c for c in cls._cases() if c["name"] == name), None)
         if case is None:
             raise LinkJobError(f"There is no CLEWS case {name}.", 404)
+        if case.get("copy_of"):
+            raise LinkJobError(f"{name} is a copy of the connected case {case['copy_of']}. Use that one.")
         if case["linked"] != linked:
             raise LinkJobError(f"{name} is {'not connected yet' if linked else 'already connected'}.")
         return case
@@ -337,10 +376,14 @@ class LinkJob:
     def _simulate(cls, options):
         name = _name(options.get("name"), "The name of the scenario")
         args = ["--name", name]
+        case = cls._case(options.get("case"), linked=True)["name"]
         if options.get("from"):
-            args += ["--from", _name(options["from"], "The scenario to start from")]
+            card = next((p for p in cls._cards(case) if _read(p).get("name") == options["from"]), None)
+            if card is None:
+                raise LinkJobError(f"{case} has no scenario {options['from']}.", 404)
+            args += ["--from", str(card)]                    # its file: another case can have a scenario of the same name
         else:
-            args += ["--case", cls._case(options.get("case"), linked=True)["name"]]
+            args += ["--case", case]
         for key, flag in (("clews", "--clews"), ("og", "--og")):
             value = options.get(key)
             if value == "none" and options.get("from"):
@@ -348,15 +391,22 @@ class LinkJob:
             elif value and value != "none":
                 args += [flag, _name(value, "The policy") if key == "clews" else cls._economy_run(value, "reform")["folder"]]
         percent = options.get("budget_percent")
+        again = bool(options.get("from")) and options.get("pays") == "new"       # who pays is chosen again, not as it was
         if percent:
             if options.get("budget_pays_for") not in PAYS_FOR or isinstance(percent, bool) or not isinstance(percent, int | float) or not 0 < percent <= 100:
                 raise LinkJobError("Say what the budget pays for, and how much of it from 1 to 100%.")
             args += ["--budget-pays", f"{options['budget_pays_for']}={percent:g}"]
+        elif again:
+            args += ["--budget-pays", "none"]
         for key, flag in (("budget_money", "--budget-money"), ("carbon_money", "--carbon-money")):
             if options.get(key):
                 if options[key] not in MONEY:
                     raise LinkJobError(f"{options[key]} is not one of: {', '.join(MONEY)}.")
                 args += [flag, options[key]]
+            elif again:
+                args += [flag, "none"]
+        if again:
+            args += ["--incentives", "none"]
         for key, flag in (("each_channel", "--each-channel"), ("replace", "--replace"), ("dry_run", "--dry-run")):
             if options.get(key) is True:
                 args.append(flag)

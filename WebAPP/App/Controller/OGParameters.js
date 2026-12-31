@@ -704,6 +704,7 @@ export default class OGParameters {
         if (f.dimension == 'by_year') return String(OGParameters.pathYear(model, path[0]));
         if (f.dimension == 'by_j') return 'j' + (path[0] + 1);
         if (f.dimension == 'by_age') return 'Position ' + (path[0] + 1);
+        if (f.dimension == 'matrix' && path.length == 1) return 'Position ' + (path[0] + 1);
         if (f.dimension == 'matrix'){
             return 'Row ' + (path[0] + 1) + ', column ' + path.slice(1).map(i => i + 1).join(', ');
         }

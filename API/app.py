@@ -263,7 +263,10 @@ def _install_shutdown_handlers():
         signal.signal(signum, signal.SIG_DFL)
         os.kill(os.getpid(), signum)
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
+    # SIGHUP is a closed terminal window. A server started to outlive it (nohup) ignores it already.
+    for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if sig is None or signal.getsignal(sig) == signal.SIG_IGN:
+            continue
         try:
             signal.signal(sig, _handler)
         except (ValueError, OSError):
@@ -299,6 +302,13 @@ if __name__ == '__main__':
     except Exception:
         logging.getLogger(__name__).warning(
             "Could not reconcile interrupted runs at startup.", exc_info=True)
+
+    # And for a run of the linker.
+    try:
+        LinkJob.reconcile_interrupted_job()
+    except Exception:
+        logging.getLogger(__name__).warning(
+            "Could not end the linker run of the last session.", exc_info=True)
 
     # Same for CLEWs country installs left mid-flight by a restart.
     ClewsInstallJob.reconcile_interrupted_jobs()

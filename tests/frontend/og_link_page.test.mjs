@@ -6,7 +6,7 @@ const choices = {
     linker: {installed: true}, money: ['transfers', 'borrowing'], pays_for: ['electricity in homes', 'everything'],
     cases: [
         {name: 'Open', linked: false, copy_name: 'Open_linked_2', runs: [{name: 'BASE', about: '', answer: false}, {name: 'PLAN', about: 'No coal by 2040', answer: false}]},
-        {name: 'Open_linked', linked: true, base: 'BASE_L', country: 'Xyzland', og_baseline: '/b', scenarios: ['First try'],
+        {name: 'Open_linked', linked: true, base: 'BASE_L', country: 'Xyzland', og_baseline: '/b', scenarios: ['First try'], who_pays: {'First try': {budget_pays: {everything: 50}, budget_money: {transfers: 60, borrowing: 40}}},
             runs: [{name: 'BASE_L', about: ''}, {name: 'PLAN_L', about: 'No coal by 2040. More words.'}, {name: 'first-try', about: 'Final plan', answer: true}]}],
     economies: [{country: 'og-xyz', name: 'Xyzland', runs: [
         {kind: 'baseline', name: 'The country’s example', folder: '/b', baseline: '/b'},
@@ -55,6 +55,30 @@ test('who pays is sent only when it is chosen', () => {
     assert.equal(out.budget_money, 'borrowing');
     assert.ok(!('carbon_money' in out));
     assert.ok(!('budget_pays_for' in M.scenarioOptions(choices, {budget_pays_for: 'everything'})));
+});
+
+test('a repeat says who paid, and can choose again', () => {
+    const form = {from: 'First try', budget_percent: '40'};
+    assert.match(M.scenarioForm(choices, form, false), /As in “First try”: the budget pays 50% of the extra cost of everything; found in 60% transfers, 40% borrowing/);
+    assert.ok(!('budget_percent' in M.scenarioOptions(choices, form)));
+    const again = M.scenarioOptions(choices, {...form, pays: 'new'});
+    assert.equal(again.pays, 'new');
+    assert.equal(again.budget_percent, 40);
+    assert.equal(M.paysText({}), 'customers pay');
+});
+
+test('a name is taken by its folder, also by a stopped run or another case, and only then is it replaced', () => {
+    const some = {...choices, taken: ['no-coal-by-2040']};
+    assert.ok(M.scenarioState(some, {}).taken && M.scenarioState(some, {}).off);
+    assert.equal(M.scenarioOptions(some, {replace: true}).replace, true);
+    assert.ok(!('replace' in M.scenarioOptions(some, {replace: true, named: true, name: 'New'})));
+    assert.ok(M.scenarioState(some, {named: true, name: '!!!'}).off);
+});
+
+test('a copy of a connected case is explained', () => {
+    const some = {...choices, cases: [...choices.cases, {name: 'Mine', linked: false, runs: [], copy_of: 'Open_linked'}]};
+    assert.match(M.scenarioForm(some, {}, false), /“Mine” is a copy of “Open_linked”/);
+    assert.ok(!M.connectForm(some, {}, false).includes('Mine'));
 });
 
 test('nothing to run, a taken name, or a job that runs keep the button off', () => {

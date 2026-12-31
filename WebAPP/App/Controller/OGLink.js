@@ -20,8 +20,9 @@ export default class OGLink {
         return OGLink.refresh(true);
     }
 
+    // Asks this tab, not localStorage: that is shared with MUIOGO's other tabs.
     static isCurrent(id){
-        return id == visit && localStorage.getItem('osy-pageId') == 'OGLink';
+        return id == visit && !!document.getElementById('oglPage');
     }
 
     static refresh(first){
@@ -140,24 +141,41 @@ export default class OGLink {
         if (act == 'stop') return OGLinkApi.stopJob().then(() => OGLink.refresh()).catch(error => Message.warning(error));
     }
 
+    // A choice draws the form again, and the keyboard stays where it was.
     static changed(element){
         let form = OGLink.forms[OGLink.tab], field = $(element).attr('data-field');
         form[field] = element.type == 'checkbox' ? element.checked : element.value;
         if (field.startsWith('leave:')) form[field] = !element.checked;      // a plan comes along unless it is unticked
-        if (field == 'copy') form.copy = element.value.trim();
-        if (field == 'name'){
-            form.named = element.value.trim() != '';
-            form.name = element.value.trim();
-        }
-        if (field == 'case' || field == 'from') ['clews', 'og', 'base', 'copy'].forEach(k => { delete form[k]; });
+        if (field == 'case' || field == 'from') ['clews', 'og', 'base', 'copy', 'pays'].forEach(k => { delete form[k]; });
         if (field == 'country') delete form.og_baseline;
+        if (['case', 'from', 'clews', 'og'].includes(field)) form.replace = false;       // it was ticked for another name
         OGLink.render();
+        $('#oglForm .ogl-field').filter((i, e) => e.getAttribute('data-field') == field).trigger('focus');
+    }
+
+    // Typing never draws the form again: that would take away the button that the user is about to press.
+    static typed(element){
+        let form = OGLink.forms[OGLink.tab], field = $(element).attr('data-field'), value = element.value.trim();
+        form[field] = value;
+        if (field != 'name') return;
+        form.named = value != '';
+        form.replace = false;
+        $('#oglTaken input').prop('checked', false);
+        OGLink.fit();
+    }
+
+    static fit(){
+        let state = M.scenarioState(OGLink.choices, OGLink.forms.scenario);
+        $('#oglTaken').toggle(state.taken);
+        $('#oglForm [data-act="run"]').prop('disabled', OGLink.job.state == 'running' || state.off);
     }
 
     static initEvents(){
         $('#oglPage').off('.ogl')
             .on('click.ogl', '[data-act]', function () { OGLink.act($(this).attr('data-act'), this); })
-            .on('change.ogl', '.ogl-field', function () { OGLink.changed(this); })
+            .on('change.ogl', 'select.ogl-field, .ogl-field[type="checkbox"]', function () { OGLink.changed(this); })
+            .on('input.ogl', '.ogl-field[type="text"], .ogl-field[type="number"]', function () { OGLink.typed(this); })
+            .on('change.ogl', '#ogl_name', function () { if (!this.value.trim()) this.value = M.scenarioState(OGLink.choices, OGLink.forms.scenario).name; })
             .on('click.ogl', '.ogl-more summary', function () { OGLink.forms.scenario.more = !this.parentNode.open; });
     }
 }
