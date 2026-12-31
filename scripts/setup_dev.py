@@ -5,7 +5,7 @@ MUIOGO Cross-Platform Development Setup Script
 Sets up a complete development environment for MUIOGO:
   1. Creates or validates a Python virtual environment (venv)
   2. Installs Python dependencies from requirements.txt
-  3. Installs the solvers (GLPK, CBC) that are missing: ready-made programs, no password needed
+  3. Installs the solvers (GLPK, CBC) that are missing; no password needed on macOS and Linux
   4. Installs demo data (downloads from release asset if not cached locally; can be skipped)
   5. Runs post-setup verification checks
 
@@ -49,9 +49,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 VENV_DIR = (PROJECT_ROOT / ".venv").resolve()
 REQUIREMENTS = PROJECT_ROOT / "requirements.txt"
 ENV_FILE = PROJECT_ROOT / ".env"
-# Where the ready-made solvers go on macOS and Linux: one copy for every MUIOGO of this
-# user. Not in the project .venv, because 'uv sync' removes what is not in uv.lock.
-SOLVERS_DIR = Path.home() / ".local" / "opt"
+# Where the solvers go on macOS and Linux: one copy for every MUIOGO of this user.
+# Not in the project .venv, because 'uv sync' removes what is not in uv.lock.
+SOLVERS_DIR = Path.home() / ".local" / "opt" / "muiogo-solvers"
 SYSTEM = platform.system()  # 'Darwin', 'Linux', 'Windows'
 MIN_PYTHON = (3, 11)
 MAX_PYTHON = (3, 13)  # exclusive
@@ -63,33 +63,17 @@ DEMO_DATA_ARCHIVE_URL = (
 )
 DEMO_DATA_REQUIRED_DIRS = [DATA_STORAGE_DIR / "CLEWs Demo"]
 DEMO_DATA_MARKER = DATA_STORAGE_DIR / ".demo_data_installed.json"
-# macOS and Linux: the CBC project's own ready-made programs, with the checksums it shows.
-_CBC_VERSION = "2.10.13"
-_CBC_URL = (
-    f"https://github.com/coin-or/Cbc/releases/download/releases%2F{_CBC_VERSION}/"
-    f"Cbc-releases.{_CBC_VERSION}-{{build}}.tar.gz"
+# macOS and Linux: the solvers come from conda-forge, exactly the files listed in
+# scripts/solvers. micromamba, one small program, downloads them; conda is not installed.
+_MICROMAMBA_URL = (
+    "https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-{}.tar.bz2"
 )
-_CBC_BUILDS = {
-    ("Darwin", "arm64"): (
-        "arm64-macos14-gcc1340",
-        "aa5c643222c6fe45c8c11448a5f4d9d5d788e0fbe23c730442bf7c61adffc479",
-    ),
-    ("Darwin", "x86_64"): (
-        "x86_64-macos15-clang170",
-        "71c619cdc28d5885f037b7b7af5ecfbda2d3ff2ed4b492aa487e70cfced2f445",
-    ),
-    ("Linux", "x86_64"): (
-        "x86_64-ubuntu22-gcc1140-static",
-        "86d52bb5634203826f213a09cba83394623a1c44eecc75caed2a553a9ac642fa",
-    ),
+_MICROMAMBA = {
+    ("Darwin", "arm64"): ("osx-arm64", "9288bb5412a65b1f71ee0651292750fe53c91bd49561707a5d4d164d6afdeb6f"),
+    ("Darwin", "x86_64"): ("osx-64", "535116f6c9ef426f43ca9500615954951fc6f0664f98d43f0d20bc02d6ee8acf"),
+    ("Linux", "x86_64"): ("linux-64", "ac4e93e4e20c41525042e7c789efc6a3a615a954dfed52afebe83ddafe4199ad"),
+    ("Linux", "aarch64"): ("linux-aarch64", "e36cb66243374ea21d98a635e5ed697f270e0b0d4007972512bab2a10bad2174"),
 }
-# GLPK publishes no ready-made programs for macOS and Linux; this package on PyPI has them.
-_GLPK_REQUIREMENT = """cmeel-glpk==5.0 \\
-    --hash=sha256:d52362239f2321fdfcbda02d8099a5c71a510719bc4c526c3099b1905d575efc \\
-    --hash=sha256:6f0034ee57d02cfdf0712ce402042b55de19acf1c00b506c3a93f1c1f2566cb2 \\
-    --hash=sha256:50da30b90c487398df204d3d0ffdcf644e0ce2fca636e2220474986ba70e5ff8 \\
-    --hash=sha256:813294317a8b2a3f51d18c403b98a95f61a7c31e930a908a6143e6602a2212cc
-"""
 _CBC_WINDOWS_VERSION = "2.10.12"
 _CBC_WINDOWS_URL = (
     f"https://github.com/coin-or/Cbc/releases/download/releases%2F{_CBC_WINDOWS_VERSION}/"
@@ -877,56 +861,10 @@ def install_python_deps() -> bool:
 # Step 3 – Solver dependencies (GLPK & CBC)
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _get_cbc(tmp: Path) -> Path:
-    """Download CBC for this computer; returns the folder that holds its bin and lib."""
-    computer = (SYSTEM, platform.machine())
-    if computer not in _CBC_BUILDS:
-        raise RuntimeError(f"the CBC project has no ready-made program for {' '.join(computer)}")
-    build, checksum = _CBC_BUILDS[computer]
-    archive = tmp / "cbc.tar.gz"
-    req = urllib.request.Request(_CBC_URL.format(build=build), headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=120) as response, open(archive, "wb") as f:
-        shutil.copyfileobj(response, f)
-    if (actual := _sha256(archive)) != checksum:
-        raise RuntimeError(f"checksum mismatch: expected {checksum}, got {actual}")
-    with tarfile.open(archive) as tar:
-        tar.extractall(tmp / "cbc", filter="data")
-    return next((tmp / "cbc").rglob("bin/cbc")).parent.parent
-
-
-def _library_beside(program: bytes, system: str) -> bytes:
-    """The GLPK program looks for its library in the folder where it was built, on somebody
-    else's computer. Point it to the lib folder beside it. The text keeps its length, so
-    nothing else in the file moves."""
-    beside = b"@loader_path/../lib" if system == "Darwin" else b"$ORIGIN/../lib"
-    return re.sub(
-        rb"/[^\0]*/cmeel\.prefix/lib(/[^\0]+)?",
-        lambda found: (beside + (found[1] or b"")).ljust(len(found[0]), b"\0"),
-        program,
-    )
-
-
-def _get_glpk(tmp: Path) -> Path:
-    """Download GLPK for this computer; returns the folder that holds its bin and lib."""
-    venv.create(tmp / "venv", with_pip=True, symlinks=True)     # a copy of uv's Python does not start
-    (tmp / "glpk.txt").write_text(_GLPK_REQUIREMENT, encoding="utf-8")
-    pip = subprocess.run(
-        [str(tmp / "venv" / "bin" / "python"), "-m", "pip", "install", "--quiet", "--no-deps",
-         "--only-binary", ":all:", "--require-hashes", "-r", str(tmp / "glpk.txt")],
-        capture_output=True, text=True,
-    )
-    if pip.returncode != 0:
-        raise RuntimeError((pip.stderr.strip().splitlines() or ["pip install failed"])[-1])
-    folder = next((tmp / "venv").rglob("cmeel.prefix"))
-    program = folder / "bin" / "glpsol"
-    program.write_bytes(_library_beside(program.read_bytes(), SYSTEM))
-    if SYSTEM == "Darwin":      # macOS starts a changed program only when it is signed again
-        subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(program)],
-                       capture_output=True, check=True)
-    return folder
-
-
-def _starts(program: Path) -> bool:
+def _starts(program: Path | None) -> bool:
+    """Does this solver start? A damaged one does not."""
+    if program is None:
+        return False
     try:
         answer = subprocess.run([str(program), "--version" if program.name == "glpsol" else "-stop"],
                                 capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
@@ -935,33 +873,30 @@ def _starts(program: Path) -> bool:
     return answer.returncode == 0
 
 
-def _use_ready_made(name: str, env_var: str) -> bool:
-    """Start the solver in SOLVERS_DIR once; when it answers, MUIOGO uses it from now on."""
-    bin_dir = SOLVERS_DIR / ("glpk" if name == "glpsol" else name) / "bin"
-    if not _starts(bin_dir / name):
-        return False
-    _persist_solver_env_path(env_var, bin_dir)
-    return True
+def _download_solvers() -> None:
+    """Put both solvers, with the libraries they need, in SOLVERS_DIR.
 
-
-def _install_ready_made(name: str, env_var: str, get) -> None:
-    """Put a ready-made solver in SOLVERS_DIR: nothing to compile and no password.
-
-    A problem is a warning, not an error: MUIOGO runs without a solver, and the end of
-    the setup says how to install the one that is missing.
+    micromamba runs from a temporary folder, which is also its home, so nothing else stays
+    on the computer. It checks every file, and replaces a SOLVERS_DIR it made before.
     """
-    if _use_ready_made(name, env_var):      # another MUIOGO of this user put it there
-        return
-    print(f"  Downloading {name} ...")
-    try:
-        with tempfile.TemporaryDirectory(prefix="muiogo-solver-") as tmp:
-            shutil.copytree(get(Path(tmp)), SOLVERS_DIR / ("glpk" if name == "glpsol" else name),
-                            dirs_exist_ok=True)
-    except Exception as exc:
-        _print_warn(f"Could not install {name}", str(exc))
-        return
-    if not _use_ready_made(name, env_var):
-        _print_warn(f"The ready-made {name} does not start on this computer")
+    computer, checksum = _MICROMAMBA[SYSTEM, platform.machine()]
+    with tempfile.TemporaryDirectory(prefix="muiogo-solvers-") as tmp:
+        archive = Path(tmp) / "micromamba.tar.bz2"
+        req = urllib.request.Request(_MICROMAMBA_URL.format(computer), headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=120) as response, open(archive, "wb") as f:
+            shutil.copyfileobj(response, f)
+        if (actual := _sha256(archive)) != checksum:
+            raise RuntimeError(f"checksum mismatch: expected {checksum}, got {actual}")
+        with tarfile.open(archive) as tar:
+            tar.extract("bin/micromamba", tmp, filter="data")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CONDA", "MAMBA"))}
+        done = subprocess.run(
+            [f"{tmp}/bin/micromamba", "create", "--yes", "--no-rc", "--root-prefix", f"{tmp}/cache",
+             "--prefix", str(SOLVERS_DIR), "--file", str(PROJECT_ROOT / "scripts" / "solvers" / f"{computer}.txt")],
+            env={**env, "HOME": tmp}, capture_output=True, text=True, timeout=1800,
+        )
+    if done.returncode != 0:
+        raise RuntimeError(" ".join((done.stderr or done.stdout).split())[-300:])
 
 
 def install_solvers() -> bool:
@@ -972,8 +907,8 @@ def install_solvers() -> bool:
     cbc_ok = _resolve_solver_binary("cbc", "SOLVER_CBC_PATH") is not None
 
     if SYSTEM != "Windows":     # a damaged solver counts as missing, so running the setup again replaces it
-        glpk_ok = glpk_ok and _starts(_resolve_solver_binary("glpsol", "SOLVER_GLPK_PATH"))
-        cbc_ok = cbc_ok and _starts(_resolve_solver_binary("cbc", "SOLVER_CBC_PATH"))
+        glpk_ok = _starts(_resolve_solver_binary("glpsol", "SOLVER_GLPK_PATH"))
+        cbc_ok = _starts(_resolve_solver_binary("cbc", "SOLVER_CBC_PATH"))
 
     if glpk_ok and cbc_ok:
         _print_pass("  Both solvers are already available — skipping.")
@@ -983,10 +918,21 @@ def install_solvers() -> bool:
 
     # ── macOS and Linux ───────────────────────────────────────────────────
     if SYSTEM in ("Darwin", "Linux"):
-        if not glpk_ok:
-            _install_ready_made("glpsol", "SOLVER_GLPK_PATH", _get_glpk)
-        if not cbc_ok:
-            _install_ready_made("cbc", "SOLVER_CBC_PATH", _get_cbc)
+        # A problem is a warning, not an error: MUIOGO runs without solvers, and the end of
+        # the setup says how to install them by hand.
+        glpsol, cbc = SOLVERS_DIR / "bin" / "glpsol", SOLVERS_DIR / "bin" / "cbc"
+        if not (_starts(glpsol) and _starts(cbc)):      # else another MUIOGO of this user has them
+            print("  Downloading the solvers ...")
+            try:
+                _download_solvers()
+                if not (_starts(glpsol) and _starts(cbc)):
+                    raise RuntimeError("they do not start on this computer")
+            except Exception as exc:
+                _print_warn("Could not install the solvers", str(exc))
+        if not glpk_ok and _starts(glpsol):
+            _persist_solver_env_path("SOLVER_GLPK_PATH", glpsol.parent)
+        if not cbc_ok and _starts(cbc):
+            _persist_solver_env_path("SOLVER_CBC_PATH", cbc.parent)
 
     # ── Windows ───────────────────────────────────────────────────────────
     elif SYSTEM == "Windows":
@@ -1172,6 +1118,9 @@ def run_checks() -> bool:
             except subprocess.TimeoutExpired:
                 _print_fail("GLPK (glpsol)", "timed out while checking solver")
                 all_ok = False
+            except OSError as exc:
+                _print_fail("GLPK (glpsol)", f"does not start: {exc}")
+                all_ok = False
 
     # CBC: probe with -stop for a non-interactive check.
     try:
@@ -1203,6 +1152,9 @@ def run_checks() -> bool:
                     all_ok = False
             except subprocess.TimeoutExpired:
                 _print_fail("CBC", "timed out while checking solver")
+                all_ok = False
+            except OSError as exc:
+                _print_fail("CBC", f"does not start: {exc}")
                 all_ok = False
 
     # 4d – Basic app startup check (import the Flask app module)

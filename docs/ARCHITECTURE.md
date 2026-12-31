@@ -264,8 +264,10 @@ Solver binaries (GLPK / CBC) are resolved at runtime using a four-tier
 priority chain implemented in `Osemosys._resolve_solver_folder`:
 
 1. **Environment variable** — `SOLVER_GLPK_PATH` or `SOLVER_CBC_PATH`. The
-   setup writes them in `.env` for the ready-made solvers it installs
-   (macOS and Linux: `~/.local/opt/glpk` and `~/.local/opt/cbc`).
+   setup writes them in `.env` for the solvers it installs. On macOS and Linux
+   these are in `~/.local/opt/muiogo-solvers`: exactly the conda-forge files
+   listed in `scripts/solvers`, which `micromamba` downloads and checks. It runs
+   from a temporary folder and does not stay on the computer.
 2. **System PATH** — via `shutil.which` (supports package-manager installs)
 3. **Platform standard locations** — macOS: `/opt/homebrew/bin`,
    `/usr/local/bin`, `/usr/bin`; Linux: `/usr/bin`, `/usr/local/bin`, `/bin`,

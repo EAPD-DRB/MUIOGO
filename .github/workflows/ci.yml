@@ -75,7 +75,7 @@ jobs:
 
   solvers:
     # As on a new user's computer: nothing from Homebrew, and no password.
-    name: Ready-made solvers (${{ matrix.os }})
+    name: Solvers (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: lint
     strategy:

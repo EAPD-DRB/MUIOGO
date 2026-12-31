@@ -31,10 +31,10 @@ Windows
 
    The setup scripts create the virtual environment, install Python
    dependencies, install the solvers that are missing (GLPK and CBC), and
-   download demo data. The solvers are ready-made programs: they need no
-   Homebrew and no password. On macOS and Linux they go in ``~/.local/opt``.
-   Running the setup again repairs what is missing. On Linux computers with an
-   ARM processor there is no ready-made CBC; the setup says how to install it.
+   download demo data. On macOS and Linux the solvers come from conda-forge and
+   go in ``~/.local/opt/muiogo-solvers``. They need no Homebrew, no conda and no
+   password. Solvers that are already on the computer stay in use. Running the
+   setup again repairs what is missing.
 
 Manual dependency installation
 ==============================
