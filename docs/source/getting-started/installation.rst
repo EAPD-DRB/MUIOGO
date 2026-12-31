@@ -30,7 +30,11 @@ Windows
 .. note::
 
    The setup scripts create the virtual environment, install Python
-   dependencies, install solver dependencies, and download demo data.
+   dependencies, install the solvers that are missing (GLPK and CBC), and
+   download demo data. The solvers are ready-made programs: they need no
+   Homebrew and no password. On macOS and Linux they go in ``~/.local/opt``.
+   Running the setup again repairs what is missing. On Linux computers with an
+   ARM processor there is no ready-made CBC; the setup says how to install it.
 
 Manual dependency installation
 ==============================

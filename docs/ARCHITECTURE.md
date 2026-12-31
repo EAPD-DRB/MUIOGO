@@ -251,12 +251,21 @@ formatting so charts, tables, and exports use the same values.
 These constraints are tracked as implementation issues and should be addressed
 incrementally with tested changes.
 
+### Several MUIOGOs on one computer
+
+At its start, MUIOGO ends the installs and runs that an earlier one left
+unfinished. It leaves a state folder alone when another running MUIOGO uses it:
+each one holds a locked file in `<folder>/.in_use` while it runs
+(`API/app.py`, `_shared`).
+
 ### Solver resolution
 
 Solver binaries (GLPK / CBC) are resolved at runtime using a four-tier
 priority chain implemented in `Osemosys._resolve_solver_folder`:
 
-1. **Environment variable** — `SOLVER_GLPK_PATH` or `SOLVER_CBC_PATH`
+1. **Environment variable** — `SOLVER_GLPK_PATH` or `SOLVER_CBC_PATH`. The
+   setup writes them in `.env` for the ready-made solvers it installs
+   (macOS and Linux: `~/.local/opt/glpk` and `~/.local/opt/cbc`).
 2. **System PATH** — via `shutil.which` (supports package-manager installs)
 3. **Platform standard locations** — macOS: `/opt/homebrew/bin`,
    `/usr/local/bin`, `/usr/bin`; Linux: `/usr/bin`, `/usr/local/bin`, `/bin`,

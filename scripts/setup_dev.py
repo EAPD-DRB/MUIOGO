@@ -5,7 +5,7 @@ MUIOGO Cross-Platform Development Setup Script
 Sets up a complete development environment for MUIOGO:
   1. Creates or validates a Python virtual environment (venv)
   2. Installs Python dependencies from requirements.txt
-  3. Installs solver dependencies (GLPK, CBC) via OS package managers
+  3. Installs the solvers (GLPK, CBC) that are missing: ready-made programs, no password needed
   4. Installs demo data (downloads from release asset if not cached locally; can be skipped)
   5. Runs post-setup verification checks
 
@@ -16,7 +16,7 @@ Usage:
     python scripts/setup_dev.py --venv-dir ~/my-envs/muiogo
     python scripts/setup_dev.py --force-demo-data --yes
 
-Supports: macOS, Linux (apt/dnf/pacman), Windows
+Supports: macOS, Linux, Windows
 
 Python support: >=3.11 and <3.13 (recommended: 3.12)
 
@@ -28,10 +28,12 @@ import hashlib
 import json
 import os
 import platform
+import re
 import secrets
 import shutil
 import subprocess
 import sys
+import tarfile
 import textwrap
 import venv
 import zipfile
@@ -47,9 +49,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 VENV_DIR = (PROJECT_ROOT / ".venv").resolve()
 REQUIREMENTS = PROJECT_ROOT / "requirements.txt"
 ENV_FILE = PROJECT_ROOT / ".env"
-# Where a prebuilt CBC (cbcbox) is copied so it survives 'uv sync', which prunes
-# anything not in uv.lock from the project .venv. Overridable for tests.
-CBC_PREBUILT_DIR = Path.home() / ".local" / "opt" / "cbc"
+# Where the ready-made solvers go on macOS and Linux: one copy for every MUIOGO of this
+# user. Not in the project .venv, because 'uv sync' removes what is not in uv.lock.
+SOLVERS_DIR = Path.home() / ".local" / "opt"
 SYSTEM = platform.system()  # 'Darwin', 'Linux', 'Windows'
 MIN_PYTHON = (3, 11)
 MAX_PYTHON = (3, 13)  # exclusive
@@ -61,6 +63,33 @@ DEMO_DATA_ARCHIVE_URL = (
 )
 DEMO_DATA_REQUIRED_DIRS = [DATA_STORAGE_DIR / "CLEWs Demo"]
 DEMO_DATA_MARKER = DATA_STORAGE_DIR / ".demo_data_installed.json"
+# macOS and Linux: the CBC project's own ready-made programs, with the checksums it shows.
+_CBC_VERSION = "2.10.13"
+_CBC_URL = (
+    f"https://github.com/coin-or/Cbc/releases/download/releases%2F{_CBC_VERSION}/"
+    f"Cbc-releases.{_CBC_VERSION}-{{build}}.tar.gz"
+)
+_CBC_BUILDS = {
+    ("Darwin", "arm64"): (
+        "arm64-macos14-gcc1340",
+        "aa5c643222c6fe45c8c11448a5f4d9d5d788e0fbe23c730442bf7c61adffc479",
+    ),
+    ("Darwin", "x86_64"): (
+        "x86_64-macos15-clang170",
+        "71c619cdc28d5885f037b7b7af5ecfbda2d3ff2ed4b492aa487e70cfced2f445",
+    ),
+    ("Linux", "x86_64"): (
+        "x86_64-ubuntu22-gcc1140-static",
+        "86d52bb5634203826f213a09cba83394623a1c44eecc75caed2a553a9ac642fa",
+    ),
+}
+# GLPK publishes no ready-made programs for macOS and Linux; this package on PyPI has them.
+_GLPK_REQUIREMENT = """cmeel-glpk==5.0 \\
+    --hash=sha256:d52362239f2321fdfcbda02d8099a5c71a510719bc4c526c3099b1905d575efc \\
+    --hash=sha256:6f0034ee57d02cfdf0712ce402042b55de19acf1c00b506c3a93f1c1f2566cb2 \\
+    --hash=sha256:50da30b90c487398df204d3d0ffdcf644e0ce2fca636e2220474986ba70e5ff8 \\
+    --hash=sha256:813294317a8b2a3f51d18c403b98a95f61a7c31e930a908a6143e6602a2212cc
+"""
 _CBC_WINDOWS_VERSION = "2.10.12"
 _CBC_WINDOWS_URL = (
     f"https://github.com/coin-or/Cbc/releases/download/releases%2F{_CBC_WINDOWS_VERSION}/"
@@ -848,200 +877,91 @@ def install_python_deps() -> bool:
 # Step 3 – Solver dependencies (GLPK & CBC)
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _detect_linux_pkg_manager() -> tuple[str, list[str], list[str]] | None:
-    """
-    Detect the Linux package manager and return
-    (manager_name, glpk_install_cmd, cbc_install_cmd) or None.
-    """
-    if _which("apt-get"):
-        return (
-            "apt",
-            ["sudo", "apt-get", "install", "-y", "glpk-utils"],
-            ["sudo", "apt-get", "install", "-y", "coinor-cbc"],
-        )
-    if _which("dnf"):
-        return (
-            "dnf",
-            ["sudo", "dnf", "install", "-y", "glpk-utils"],
-            ["sudo", "dnf", "install", "-y", "coin-or-Cbc"],
-        )
-    if _which("pacman"):
-        return (
-            "pacman",
-            ["sudo", "pacman", "-S", "--noconfirm", "glpk"],
-            ["sudo", "pacman", "-S", "--noconfirm", "coin-or-cbc"],
-        )
-    return None
+def _get_cbc(tmp: Path) -> Path:
+    """Download CBC for this computer; returns the folder that holds its bin and lib."""
+    computer = (SYSTEM, platform.machine())
+    if computer not in _CBC_BUILDS:
+        raise RuntimeError(f"the CBC project has no ready-made program for {' '.join(computer)}")
+    build, checksum = _CBC_BUILDS[computer]
+    archive = tmp / "cbc.tar.gz"
+    req = urllib.request.Request(_CBC_URL.format(build=build), headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=120) as response, open(archive, "wb") as f:
+        shutil.copyfileobj(response, f)
+    if (actual := _sha256(archive)) != checksum:
+        raise RuntimeError(f"checksum mismatch: expected {checksum}, got {actual}")
+    with tarfile.open(archive) as tar:
+        tar.extractall(tmp / "cbc", filter="data")
+    return next((tmp / "cbc").rglob("bin/cbc")).parent.parent
 
 
-def _install_homebrew(yes: bool = False) -> tuple[str | None, bool]:
-    """Offer to install Homebrew on macOS.
-
-    Returns ``(brew_path, attempted_and_failed)``:
-      * ``(path, False)`` — Homebrew is installed and available;
-      * ``(None, False)`` — install was declined or skipped (non-fatal);
-      * ``(None, True)``  — install was attempted and failed (fatal).
-
-    Homebrew's official installer is interactive — it asks for confirmation and a
-    sudo password and may trigger an Xcode Command Line Tools install — so we never
-    run it unattended. Under ``--yes`` or a non-interactive shell we point the user
-    at https://brew.sh and skip it (a non-fatal decline).
-    """
-    print(
-        "\n  Homebrew is needed to install the GLPK/CBC solvers and is not present."
-        "\n  (Homebrew is the standard macOS package manager: https://brew.sh)"
+def _library_beside(program: bytes, system: str) -> bytes:
+    """The GLPK program looks for its library in the folder where it was built, on somebody
+    else's computer. Point it to the lib folder beside it. The text keeps its length, so
+    nothing else in the file moves."""
+    beside = b"@loader_path/../lib" if system == "Darwin" else b"$ORIGIN/../lib"
+    return re.sub(
+        rb"/[^\0]*/cmeel\.prefix/lib(/[^\0]+)?",
+        lambda found: (beside + (found[1] or b"")).ljust(len(found[0]), b"\0"),
+        program,
     )
 
-    if yes or not sys.stdin.isatty():
-        reason = "--yes given" if yes else "non-interactive shell"
-        _print_warn(
-            f"Skipping Homebrew install ({reason})",
-            "Install it from https://brew.sh, then re-run -- or: brew install glpk cbc",
-        )
-        return None, False
 
+def _get_glpk(tmp: Path) -> Path:
+    """Download GLPK for this computer; returns the folder that holds its bin and lib."""
+    venv.create(tmp / "venv", with_pip=True, symlinks=True)     # a copy of uv's Python does not start
+    (tmp / "glpk.txt").write_text(_GLPK_REQUIREMENT, encoding="utf-8")
+    pip = subprocess.run(
+        [str(tmp / "venv" / "bin" / "python"), "-m", "pip", "install", "--quiet", "--no-deps",
+         "--only-binary", ":all:", "--require-hashes", "-r", str(tmp / "glpk.txt")],
+        capture_output=True, text=True,
+    )
+    if pip.returncode != 0:
+        raise RuntimeError((pip.stderr.strip().splitlines() or ["pip install failed"])[-1])
+    folder = next((tmp / "venv").rglob("cmeel.prefix"))
+    program = folder / "bin" / "glpsol"
+    program.write_bytes(_library_beside(program.read_bytes(), SYSTEM))
+    if SYSTEM == "Darwin":      # macOS starts a changed program only when it is signed again
+        subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(program)],
+                       capture_output=True, check=True)
+    return folder
+
+
+def _use_ready_made(name: str, env_var: str) -> bool:
+    """Start the solver in SOLVERS_DIR once; when it answers, MUIOGO uses it from now on."""
+    bin_dir = SOLVERS_DIR / ("glpk" if name == "glpsol" else name) / "bin"
     try:
-        answer = input("  Install Homebrew now? [y/N]: ").strip().lower()
-    except (EOFError, KeyboardInterrupt):
-        answer = "n"  # treat Ctrl+D / Ctrl+C as "decline"
-    if answer not in ("y", "yes"):
-        _print_warn(
-            "Skipping Homebrew install",
-            "Install it from https://brew.sh, then re-run -- or: brew install glpk cbc",
-        )
-        return None, False
-
-    print(
-        "  Installing Homebrew via the official installer "
-        "(you may be prompted for your password)..."
-    )
-    installer = (
-        '/bin/bash -c "$(curl -fsSL '
-        'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
-    )
-    if subprocess.run(installer, shell=True).returncode != 0:
-        _print_fail("Homebrew installation failed", "Install it manually from https://brew.sh")
-        return None, True
-
-    # brew is not on this process's PATH yet; add its standard location so the
-    # solver install below can find it in the same run.
-    for candidate in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew"):
-        if Path(candidate).exists():
-            os.environ["PATH"] = (
-                str(Path(candidate).parent) + os.pathsep + os.environ.get("PATH", "")
-            )
-            _print_pass("Homebrew installed", candidate)
-            return candidate, False
-
-    found = _which("brew")
-    if found:
-        _print_pass("Homebrew installed", found)
-        return found, False
-    _print_fail("Homebrew installed but 'brew' not on PATH", "Open a new terminal and re-run.")
-    return None, True
+        answer = subprocess.run([str(bin_dir / name), "--version" if name == "glpsol" else "-stop"],
+                                capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if answer.returncode != 0:
+        return False
+    _persist_solver_env_path(env_var, bin_dir)
+    return True
 
 
-def _cbc_bottle_available(brew: str) -> bool:
-    """Does Homebrew have a prebuilt CBC bottle for THIS Mac (vs build-from-source)?
+def _install_ready_made(name: str, env_var: str, get) -> None:
+    """Put a ready-made solver in SOLVERS_DIR: nothing to compile and no password.
 
-    Apple Silicon always has CBC bottles, so we answer True without asking. On Intel
-    -- where bottles are rare and brew would otherwise compile for ~6 min -- we ask
-    brew for this machine's own bottle tag (codename-free, so it won't go stale on
-    new macOS) and check whether cbc ships a bottle for it. If brew can't tell us,
-    assume no bottle and let the caller offer the prebuilt cbcbox binary.
+    A problem is a warning, not an error: MUIOGO runs without a solver, and the end of
+    the setup says how to install the one that is missing.
     """
-    if platform.machine() == "arm64":
-        return True
-    env = {**os.environ, "HOMEBREW_NO_AUTO_UPDATE": "1"}
+    if _use_ready_made(name, env_var):      # another MUIOGO of this user put it there
+        return
+    print(f"  Downloading {name} ...")
     try:
-        tag = subprocess.run(
-            [brew, "ruby", "-e", "puts Utils::Bottles.tag.to_s"],
-            capture_output=True, text=True, timeout=30, env=env,
-        )
-        info = subprocess.run(
-            [brew, "info", "--json=v2", "cbc"],
-            capture_output=True, text=True, timeout=60, env=env,
-        )
-        if tag.returncode == 0 and info.returncode == 0 and tag.stdout.strip():
-            my_tag = tag.stdout.strip()
-            files = json.loads(info.stdout)["formulae"][0]["bottle"]["stable"]["files"]
-            return my_tag in files
-    except Exception:
-        pass
-    return False
+        with tempfile.TemporaryDirectory(prefix="muiogo-solver-") as tmp:
+            shutil.copytree(get(Path(tmp)), SOLVERS_DIR / ("glpk" if name == "glpsol" else name),
+                            dirs_exist_ok=True)
+    except Exception as exc:
+        _print_warn(f"Could not install {name}", str(exc))
+        return
+    if not _use_ready_made(name, env_var):
+        _print_warn(f"The ready-made {name} does not start on this computer")
 
 
-def _install_prebuilt_cbc() -> None:
-    """Install a prebuilt CBC (cbcbox) when Homebrew has no bottle for this Mac.
-
-    Done automatically, like the other solver installs -- it's a fast wheel
-    download, no compiling and no sudo, so there's nothing to prompt about. The
-    binary plus its bundled libraries is COPIED OUT of a throwaway venv to
-    CBC_PREBUILT_DIR and recorded as SOLVER_CBC_PATH; copying out matters because
-    'uv sync' prunes anything not in uv.lock from the project .venv. Non-fatal: any
-    problem just warns and leaves CBC for the manual steps in the summary.
-    """
-    print(
-        "  No prebuilt CBC via Homebrew for this Mac (brew would compile from"
-        "\n  source), so installing a ready-made CBC instead..."
-    )
-    with tempfile.TemporaryDirectory(prefix="muiogo-cbcbox-") as tmp:
-        venv_dir = Path(tmp) / "venv"
-        try:
-            venv.create(venv_dir, with_pip=True)
-        except Exception as exc:
-            _print_warn("Could not create a temporary environment for CBC", str(exc))
-            return
-        tmp_py = venv_dir / "bin" / "python"
-        pip_res = subprocess.run(
-            [str(tmp_py), "-m", "pip", "install", "--quiet", "cbcbox"],
-            capture_output=True, text=True,
-        )
-        if pip_res.returncode != 0:
-            # Most likely no cbcbox wheel for this macOS (the Intel wheel needs
-            # macOS 15+). Non-fatal -- fall through to the manual steps.
-            _print_warn(
-                "Prebuilt CBC isn't available for this macOS",
-                "see the CBC steps in the summary (e.g. brew install cbc).",
-            )
-            return
-        locate = subprocess.run(
-            [str(tmp_py), "-c", "import cbcbox; print(cbcbox.cbc_bin_path())"],
-            capture_output=True, text=True,
-        )
-        cbc_file = locate.stdout.strip()
-        if locate.returncode != 0 or not cbc_file or not Path(cbc_file).is_file():
-            _print_warn("Prebuilt CBC install produced no binary",
-                        (locate.stderr or "").strip())
-            return
-        # cbc loads its libraries via @rpath = @loader_path/../lib: it lives at
-        # <dist>/bin/cbc and needs <dist>/lib next to it. Copy the WHOLE dist out of
-        # the throwaway venv (copying bin/ alone breaks the binary), then point
-        # SOLVER_CBC_PATH at the copied bin/ where cbc itself is.
-        dist_dir = Path(cbc_file).parent.parent
-        try:
-            shutil.copytree(dist_dir, CBC_PREBUILT_DIR, dirs_exist_ok=True)
-        except Exception as exc:
-            _print_warn("Could not copy CBC into place", str(exc))
-            return
-
-    cbc_bin_dir = CBC_PREBUILT_DIR / "bin"
-    os.environ["SOLVER_CBC_PATH"] = str(cbc_bin_dir)
-    if _upsert_env_var("SOLVER_CBC_PATH", str(cbc_bin_dir)):
-        _print_pass("Prebuilt CBC installed", str(cbc_bin_dir))
-    else:
-        _print_warn(
-            "Installed CBC but couldn't write SOLVER_CBC_PATH to .env",
-            f"add SOLVER_CBC_PATH={cbc_bin_dir} to .env manually",
-        )
-
-
-def install_solvers(yes: bool = False) -> bool:
-    """Install GLPK and CBC solver binaries using OS package managers.
-
-    On macOS, a missing Homebrew (or a declined install) is a non-fatal warning:
-    MUIOGO still installs and runs -- the solvers are only needed to solve a model.
-    """
+def install_solvers() -> bool:
+    """Install the solvers (GLPK and CBC) that this computer does not have yet."""
     _print_header("Step 3: Solver dependencies (GLPK & CBC)")
 
     glpk_ok = _resolve_solver_binary("glpsol", "SOLVER_GLPK_PATH") is not None
@@ -1053,58 +973,12 @@ def install_solvers(yes: bool = False) -> bool:
 
     success = True
 
-    # ── macOS (Homebrew) ──────────────────────────────────────────────────
-    if SYSTEM == "Darwin":
-        brew = _which("brew")
-        if brew is None:
-            brew, brew_install_failed = _install_homebrew(yes=yes)
-            if brew_install_failed:
-                success = False
-        if brew is not None:
-            if not glpk_ok:
-                r = _run([brew, "install", "glpk"], capture_output=True, text=True)
-                if r.returncode != 0:
-                    # Non-fatal: a failed solver install is a warning, not a hard
-                    # error — MUIOGO still runs; solvers are only needed to solve.
-                    _print_warn("brew install glpk failed", r.stderr.strip())
-
-            if not cbc_ok:
-                if _cbc_bottle_available(brew):
-                    # Prebuilt bottle exists (e.g. Apple Silicon) -- fast install.
-                    r = _run([brew, "install", "cbc"], capture_output=True, text=True)
-                    if r.returncode != 0:
-                        _print_warn("brew install cbc failed", r.stderr.strip())
-                else:
-                    # No prebuilt CBC bottle for this Mac (typically Intel): brew
-                    # would compile from source (~6 min, often fails). Skip that and
-                    # just install the prebuilt cbcbox binary (fast, no sudo), like
-                    # the other solver installs.
-                    _install_prebuilt_cbc()
-
-    # ── Linux ─────────────────────────────────────────────────────────────
-    elif SYSTEM == "Linux":
-        pkg = _detect_linux_pkg_manager()
-        if pkg is None:
-            _print_fail(
-                "No supported package manager found (apt, dnf, pacman)",
-                "Install GLPK and CBC manually, then re-run with --check.",
-            )
-            success = False
-        else:
-            mgr_name, glpk_cmd, cbc_cmd = pkg
-            print(f"  Detected package manager: {mgr_name}")
-
-            if not glpk_ok:
-                r = _run(glpk_cmd, capture_output=True, text=True)
-                if r.returncode != 0:
-                    _print_fail(" ".join(glpk_cmd), r.stderr.strip())
-                    success = False
-
-            if not cbc_ok:
-                r = _run(cbc_cmd, capture_output=True, text=True)
-                if r.returncode != 0:
-                    _print_fail(" ".join(cbc_cmd), r.stderr.strip())
-                    success = False
+    # ── macOS and Linux ───────────────────────────────────────────────────
+    if SYSTEM in ("Darwin", "Linux"):
+        if not glpk_ok:
+            _install_ready_made("glpsol", "SOLVER_GLPK_PATH", _get_glpk)
+        if not cbc_ok:
+            _install_ready_made("cbc", "SOLVER_CBC_PATH", _get_cbc)
 
     # ── Windows ───────────────────────────────────────────────────────────
     elif SYSTEM == "Windows":
@@ -1201,12 +1075,9 @@ def _print_solver_manual_instructions() -> None:
             print("    or download from https://github.com/coin-or/Cbc/releases")
             print()
     elif SYSTEM == "Darwin":
-        if glpk_missing:
-            print("  GLPK:  brew install glpk")
-        if cbc_missing:
-            print("  CBC (COIN-OR):")
-            print("    A prebuilt CBC couldn't be installed automatically for this")
-            print("    macOS. Try:  brew install cbc   (slow on Intel -- builds from source)")
+        missing = [name for name, gone in (("glpk", glpk_missing), ("cbc", cbc_missing)) if gone]
+        print("  Run this setup again. If it still fails, install Homebrew (https://brew.sh) and run:")
+        print(f"    brew install {' '.join(missing)}")
         print()
     else:
         if glpk_missing:
@@ -1544,7 +1415,7 @@ def main() -> int:
 
     results["App secret key"] = (_ensure_secret_key_in_env(), str(ENV_FILE))
 
-    solver_ok = install_solvers(yes=args.yes)
+    solver_ok = install_solvers()
     glpk_present = _resolve_solver_binary("glpsol", "SOLVER_GLPK_PATH") is not None
     cbc_present = _resolve_solver_binary("cbc", "SOLVER_CBC_PATH") is not None
     if not solver_ok:
@@ -1555,7 +1426,7 @@ def main() -> int:
         missing = " & ".join(
             name for name, present in (("GLPK", glpk_present), ("CBC", cbc_present)) if not present
         )
-        solver_detail = f"warning: {missing} not installed (optional — see install steps below)"
+        solver_detail = f"warning: {missing} not installed; models cannot be solved yet (see the steps below)"
     results["Solver dependencies (GLPK & CBC)"] = (solver_ok, solver_detail)
 
     demo_detail = ""
